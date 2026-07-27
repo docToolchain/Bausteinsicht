@@ -307,6 +307,12 @@ func validateView(m *BausteinsichtModel, path string, view View, validTagIDs map
 			})
 		}
 	}
+	if view.Layout == "nested" && view.Scope == "" {
+		errs = append(errs, ValidationError{
+			Path:    path,
+			Message: "layout \"nested\" requires a \"scope\" (it renders the scope's container nesting as concentric containers)",
+		})
+	}
 	errs = append(errs, missingViewElements(m, path+".include", view.Include)...)
 	errs = append(errs, missingViewElements(m, path+".exclude", view.Exclude)...)
 	errs = append(errs, undefinedViewTags(path+".filter-tags", view.FilterTags, validTagIDs)...)
