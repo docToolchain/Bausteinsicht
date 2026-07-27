@@ -270,6 +270,7 @@ var validLayouts = map[string]bool{
 	"layered": true,
 	"grid":    true,
 	"none":    true,
+	"nested":  true,
 }
 
 func validateViews(m *BausteinsichtModel) []ValidationError {
@@ -294,7 +295,7 @@ func validateView(m *BausteinsichtModel, path string, view View, validTagIDs map
 	if !validLayouts[view.Layout] {
 		errs = append(errs, ValidationError{
 			Path:    path,
-			Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", or empty)", view.Layout),
+			Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", \"nested\", or empty)", view.Layout),
 		})
 	}
 	errs = append(errs, validateDocLinks(path+docLinksSuffix, view.DocLinks)...)
