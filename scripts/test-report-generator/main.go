@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,46 +13,58 @@ import (
 )
 
 func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// run is main with its inputs and outputs as arguments; it returns the exit code.
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("test-report-generator", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+
 	// Regular report flags
-	coverageFile := flag.String("coverage", "", "Path to coverage.out file (from go test -coverprofile)")
-	previousReport := flag.String("previous", "", "Path to previous report.json for trend comparison")
-	outputFormat := flag.String("format", "json", "Output format: json, markdown, html")
-	slowThreshold := flag.Float64("slow-threshold", 2.0, "Performance regression threshold (x times average)")
-	sourceRoot := flag.String("source-root", ".", "Root directory to resolve source file paths")
+	coverageFile := flags.String("coverage", "", "Path to coverage.out file (from go test -coverprofile)")
+	previousReport := flags.String("previous", "", "Path to previous report.json for trend comparison")
+	outputFormat := flags.String("format", "json", "Output format: json, markdown, html")
+	slowThreshold := flags.Float64("slow-threshold", 2.0, "Performance regression threshold (x times average)")
+	sourceRoot := flags.String("source-root", ".", "Root directory to resolve source file paths")
 
 	// Merge mode flags
-	mergeMode := flag.Bool("merge", false, "Merge multiple OS reports into one HTML report")
-	reportLinux := flag.String("report-linux", "", "Path to Linux JSON report")
-	reportWindows := flag.String("report-windows", "", "Path to Windows JSON report")
-	reportMacos := flag.String("report-macos", "", "Path to macOS JSON report")
+	mergeMode := flags.Bool("merge", false, "Merge multiple OS reports into one HTML report")
+	reportLinux := flags.String("report-linux", "", "Path to Linux JSON report")
+	reportWindows := flags.String("report-windows", "", "Path to Windows JSON report")
+	reportMacos := flags.String("report-macos", "", "Path to macOS JSON report")
 
-	flag.Parse()
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
 	// Handle merge mode
 	if *mergeMode {
-		if err := runMerge(*reportLinux, *reportWindows, *reportMacos); err != nil {
-			fmt.Fprintf(os.Stderr, "Error merging reports: %v\n", err)
-			os.Exit(1)
+		if err := runMerge(stdout, *reportLinux, *reportWindows, *reportMacos); err != nil {
+			fmt.Fprintf(stderr, "Error merging reports: %v\n", err)
+			return 1
 		}
-		return
+		return 0
 	}
 
 	// Read test results from stdin (go test -json output)
-	testResults, err := parseTestJSON(os.Stdin)
+	testResults, err := parseTestJSON(stdin)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error parsing test results: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "Error parsing test results: %v\n", err)
+		return 1
 	}
 
 	// Read coverage data if provided
 	var coverageData map[string]*CoverageInfo
 	var coverageDetails *CoverageDetails
 	if *coverageFile != "" {
-		var err error
 		coverageData, coverageDetails, err = parseCoverageFileDetailed(*coverageFile, *sourceRoot)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error parsing coverage file: %v\n", err)
-			os.Exit(1)
+			fmt.Fprintf(stderr, "Error parsing coverage file: %v\n", err)
+			return 1
 		}
 	}
 
@@ -81,18 +94,19 @@ func main() {
 	case "json":
 		output, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error marshaling JSON: %v\n", err)
-			os.Exit(1)
+			fmt.Fprintf(stderr, "Error marshaling JSON: %v\n", err)
+			return 1
 		}
-		fmt.Println(string(output))
+		fmt.Fprintln(stdout, string(output))
 	case "markdown":
-		fmt.Print(report.RenderMarkdown())
+		fmt.Fprint(stdout, report.RenderMarkdown())
 	case "html":
-		fmt.Print(report.RenderHTML())
+		fmt.Fprint(stdout, report.RenderHTML())
 	default:
-		fmt.Fprintf(os.Stderr, "Unknown format: %s\n", *outputFormat)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "Unknown format: %s\n", *outputFormat)
+		return 1
 	}
+	return 0
 }
 
 // parseTestJSON reads go test -json output from reader
