@@ -10,6 +10,10 @@ import (
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 )
 
+const (
+	navBackPrefix = "nav-back-"
+)
+
 // ChangeType classifies a change.
 type ChangeType int
 
@@ -364,7 +368,7 @@ func unmanagedDrawioElementTitle(page *drawio.Page, obj *etree.Element) (title, 
 	}
 	// Skip non-model elements created by forward sync.
 	objID := obj.SelectAttrValue("id", "")
-	if strings.HasPrefix(objID, "nav-back-") ||
+	if strings.HasPrefix(objID, navBackPrefix) ||
 		strings.HasPrefix(objID, metadataPrefix) ||
 		strings.HasPrefix(objID, legendPrefix) ||
 		strings.HasPrefix(objID, docLinkPrefix) {
@@ -473,7 +477,7 @@ func unmanagedElementID(obj *etree.Element) (cellID, id string, ok bool) {
 	if cellID == "" {
 		return "", "", false
 	}
-	if strings.HasPrefix(cellID, "nav-back-") || strings.HasPrefix(cellID, docLinkPrefix) {
+	if strings.HasPrefix(cellID, navBackPrefix) || strings.HasPrefix(cellID, docLinkPrefix) {
 		return "", "", false
 	}
 	cell := obj.SelectElement("mxCell")
@@ -527,7 +531,7 @@ func extractDrawioRelationshipsFor(doc *drawio.Document, last map[string]Relatio
 			from := resolveCellID(fromCell, cellToElem)
 			to := resolveCellID(toCell, cellToElem)
 			// Skip connectors targeting navigation buttons (#205).
-			if strings.HasPrefix(from, "nav-back-") || strings.HasPrefix(to, "nav-back-") ||
+			if strings.HasPrefix(from, navBackPrefix) || strings.HasPrefix(to, navBackPrefix) ||
 				strings.HasPrefix(from, docLinkPrefix) || strings.HasPrefix(to, docLinkPrefix) {
 				continue
 			}

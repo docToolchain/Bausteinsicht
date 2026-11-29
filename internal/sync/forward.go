@@ -1551,7 +1551,7 @@ func createBackNavButton(
 	viewID, scopeID string,
 	m *model.BausteinsichtModel,
 ) {
-	navCellID := "nav-back-" + viewID
+	navCellID := navBackPrefix + viewID
 
 	root := page.Root()
 	if root == nil {

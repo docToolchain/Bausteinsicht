@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+const (
+	childrenSegment = ".children."
+)
+
 // Change describes one location that an edit rewrote, removed or set.
 type Change struct {
 	Path string `json:"path"`
@@ -50,7 +54,7 @@ func (m *BausteinsichtModel) RenameElement(id, newKey string) ([]Change, error) 
 	parent[newKey] = parent[key]
 	delete(parent, key)
 
-	changes := []Change{{Path: "model." + strings.ReplaceAll(id, ".", ".children."), From: id, To: newID}}
+	changes := []Change{{Path: modelPathPrefix + strings.ReplaceAll(id, ".", childrenSegment), From: id, To: newID}}
 	m.visitRefs(func(path string, ref *string) {
 		if isRefTo(*ref, id) {
 			rewritten := newID + (*ref)[len(id):]
@@ -92,7 +96,7 @@ func (m *BausteinsichtModel) RemoveElement(id string, cascade bool) ([]Change, e
 	}
 
 	delete(parent, key)
-	changes := []Change{{Path: "model." + strings.ReplaceAll(id, ".", ".children."), From: id}}
+	changes := []Change{{Path: modelPathPrefix + strings.ReplaceAll(id, ".", childrenSegment), From: id}}
 	if cascade {
 		changes = append(changes, droppable...)
 		changes = append(changes, m.dropRefs(id)...)
@@ -132,7 +136,7 @@ func (m *BausteinsichtModel) UpdateElement(id string, u ElementUpdate) ([]Change
 	var changes []Change
 	set := func(field string, dst, value *string) {
 		if value != nil && *dst != *value {
-			changes = append(changes, Change{Path: "model." + strings.ReplaceAll(id, ".", ".children.") + "." + field, From: *dst, To: *value})
+			changes = append(changes, Change{Path: modelPathPrefix + strings.ReplaceAll(id, ".", childrenSegment) + "." + field, From: *dst, To: *value})
 			*dst = *value
 		}
 	}
