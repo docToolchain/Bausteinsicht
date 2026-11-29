@@ -25,6 +25,7 @@ func newWatchCmd() *cobra.Command {
 	}
 	cmd.Flags().Bool("mermaid", false, "Export Mermaid diagrams to Markdown file")
 	cmd.Flags().String("mermaid-output", "architecture.md", "Output file for Mermaid diagrams")
+	addSyncPathFlags(cmd, true)
 	return cmd
 }
 
@@ -40,9 +41,11 @@ func runWatch(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Derive drawio path from model path.
-	dir := filepath.Dir(modelPath)
-	drawioPath := filepath.Join(dir, "architecture.drawio")
+	// The diagram and the sync state: --drawio / --sync-state, else next to the model.
+	drawioPath, statePath, err := resolveSyncPaths(cmd, modelPath)
+	if err != nil {
+		return err
+	}
 
 	// Verify both files exist before starting the watcher.
 	if _, err := os.Stat(modelPath); err != nil {
@@ -65,7 +68,7 @@ func runWatch(cmd *cobra.Command, _ []string) error {
 		func(changedFile string) {
 			w.SetSyncing(true)
 			defer w.SetSyncing(false)
-			doSync(changedFile, modelPath, drawioPath, templatePath, enableMermaid, mermaidOutput)
+			doSync(changedFile, modelPath, drawioPath, statePath, templatePath, enableMermaid, mermaidOutput)
 		},
 	)
 	if err != nil {
@@ -86,11 +89,10 @@ func runWatch(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-func doSync(changedFile, modelPath, drawioPath, templatePath string, enableMermaid bool, mermaidOutput string) {
+func doSync(changedFile, modelPath, drawioPath, statePath, templatePath string, enableMermaid bool, mermaidOutput string) {
 	fmt.Printf("[%s] Sync triggered by %s\n", time.Now().Format("15:04:05"), changedFile)
 
 	dir := filepath.Dir(modelPath)
-	statePath := filepath.Join(dir, ".bausteinsicht-sync")
 
 	// Hold the model lock from before the first read until the model, the diagram
 	// and the state are saved, like "sync" does (#712). A lock that cannot be taken
@@ -135,6 +137,10 @@ func doSync(changedFile, modelPath, drawioPath, templatePath string, enableMerma
 		state, err = bsync.LoadState(statePath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR loading sync state: %v\n", err)
+			return
+		}
+		if err := bsync.CheckStateOwner(state, statePath, modelPath); err != nil {
+			fmt.Fprintf(os.Stderr, "ERROR: %v\n", err)
 			return
 		}
 	}

@@ -27,6 +27,7 @@ func newSyncCmd() *cobra.Command {
 	cmd.Flags().Bool("relayout", false, "Re-apply auto-layout to all view pages (resets element positions)")
 	cmd.Flags().Bool("mermaid", false, "Export Mermaid diagrams to Markdown file")
 	cmd.Flags().String("mermaid-output", "architecture.md", "Output file for Mermaid diagrams")
+	addSyncPathFlags(cmd, true)
 	return cmd
 }
 
@@ -43,10 +44,12 @@ func runSync(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Derive drawio and state paths from model path.
+	// The diagram and the sync state: --drawio / --sync-state, else next to the model.
 	dir := filepath.Dir(modelPath)
-	drawioPath := filepath.Join(dir, "architecture.drawio")
-	statePath := filepath.Join(dir, ".bausteinsicht-sync")
+	drawioPath, statePath, err := resolveSyncPaths(cmd, modelPath)
+	if err != nil {
+		return err
+	}
 
 	unlock, err := lockModel(modelPath)
 	if err != nil {
@@ -104,6 +107,9 @@ func runSync(cmd *cobra.Command, _ []string) error {
 		state, err = bsync.LoadState(statePath)
 		if err != nil {
 			return exitWithCode(fmt.Errorf("loading sync state: %w", err), 2)
+		}
+		if err := bsync.CheckStateOwner(state, statePath, modelPath); err != nil {
+			return exitWithCode(err, 2)
 		}
 	}
 
