@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Produces coverage.out for SonarCloud from the unit tests and the e2e tests (#814).
+#
+# The e2e tests run the built binary as a separate process, so `go test
+# -coverprofile` does not see their lines. This builds the binary with coverage
+# instrumentation (`go build -cover`), runs the e2e tests with it
+# (BAUSTEINSICHT_E2E_BIN, GOCOVERDIR), converts the raw data with `go tool covdata
+# textfmt` and merges both profiles with merge-coverage.sh.
+#
+# usage: scripts/coverage-for-sonar.sh [OUTPUT]     (default: coverage.out)
+set -euo pipefail
+
+out=${1:-coverage.out}
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+echo "==> unit tests"
+# The e2e package runs below, once, with the instrumented binary.
+# shellcheck disable=SC2046
+go test -covermode=atomic -coverprofile="$work/unit.out" $(go list ./... | grep -v '/e2e$')
+
+echo "==> e2e tests with an instrumented binary"
+go build -cover -o "$work/bausteinsicht-cover" ./cmd/bausteinsicht
+mkdir "$work/covdata"
+BAUSTEINSICHT_E2E_BIN="$work/bausteinsicht-cover" GOCOVERDIR="$work/covdata" go test ./e2e/ -count=1
+go tool covdata textfmt -i="$work/covdata" -o="$work/e2e.out"
+
+echo "==> merge"
+scripts/merge-coverage.sh "$work/unit.out" "$work/e2e.out" > "$out"
+echo "wrote $out ($(wc -l < "$out") lines)"
