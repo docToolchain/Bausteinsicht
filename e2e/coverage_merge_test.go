@@ -65,3 +65,37 @@ func TestSonarCoverageIncludesE2E(t *testing.T) {
 		}
 	}
 }
+
+// TestCoverageSummary (#814): the job reports the coverage of the unit tests, of
+// the e2e tests and of both merged, so that the three can be told apart (SonarCloud
+// only shows the merged number).
+func TestCoverageSummary(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not available")
+	}
+	root := findModuleRoot(t)
+	data := filepath.Join(root, "e2e", "testdata", "coverage")
+	merged := filepath.Join(t.TempDir(), "merged.out")
+	mergeCmd := exec.Command(bash, filepath.Join(root, "scripts", "merge-coverage.sh"), filepath.Join(data, "unit.cov"), filepath.Join(data, "e2e.cov"))
+	mergeCmd.Dir = root
+	out, err := mergeCmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(merged, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(bash, filepath.Join(root, "scripts", "coverage-summary.sh"), filepath.Join(data, "unit.cov"), filepath.Join(data, "e2e.cov"), merged)
+	cmd.Dir = root
+	summary, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("coverage-summary.sh: %v\n%s", err, summary)
+	}
+	for _, want := range []string{"| unit tests | 5 | 6 | 83.3 % |", "| e2e tests | 5 | 5 | 100.0 % |", "| both merged | 8 | 8 | 100.0 % |"} {
+		if !strings.Contains(string(summary), want) {
+			t.Errorf("the summary lacks %q:\n%s", want, summary)
+		}
+	}
+}
