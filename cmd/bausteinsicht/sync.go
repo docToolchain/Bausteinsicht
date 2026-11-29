@@ -73,44 +73,13 @@ func runSync(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("model validation failed with %d error(s); fix the model before syncing", len(validationErrs)), 1)
 	}
 
-	// Load draw.io document. If the file was deleted or is an empty mxfile
-	// (no diagram pages — e.g., after all views were removed), recreate it
-	// from the template and reset sync state so forward sync repopulates it
-	// (#149, #175).
-	var recreated bool
-	doc, err := drawio.LoadDocument(drawioPath)
+	doc, recreated, err := loadSyncDocument(cmd, drawioPath)
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) && !isEmptyMxfileError(err) {
-			return exitWithCode(fmt.Errorf("loading draw.io file: %w", err), 2)
-		}
-		if errors.Is(err, fs.ErrNotExist) {
-			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "WARNING: Draw.io file not found, recreating from template")
-		} else {
-			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "WARNING: Draw.io file has no diagram pages, recreating structure")
-		}
-		doc = drawio.NewDocument()
-		recreated = true
+		return err
 	}
-
-	// Load sync state (empty on first sync).
-	// When the draw.io file was recreated, discard any stale state so the
-	// sync engine treats all model elements as new.
-	var state *bsync.SyncState
-	if recreated {
-		// Remove stale state file if it exists.
-		_ = os.Remove(statePath)
-		state = &bsync.SyncState{
-			Elements:      make(map[string]bsync.ElementState),
-			Relationships: []bsync.RelationshipState{},
-		}
-	} else {
-		state, err = bsync.LoadState(statePath)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("loading sync state: %w", err), 2)
-		}
-		if err := bsync.CheckStateOwner(state, statePath, modelPath); err != nil {
-			return exitWithCode(err, 2)
-		}
+	state, err := loadSyncState(statePath, modelPath, recreated)
+	if err != nil {
+		return err
 	}
 
 	// Load template: explicit --template flag > local template.drawio next to the
@@ -121,28 +90,15 @@ func runSync(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Verbose output goes to stderr so it doesn't interfere with JSON on stdout.
-	if verbose && format != "json" {
+	quiet := format == "json"
+	if verbose && !quiet {
 		flat, _ := model.FlattenElements(m)
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Syncing model: %s\n", modelPath)
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "  %d elements, %d relationships, %d views\n",
 			len(flat), len(m.Relationships), len(m.Views))
 	}
 
-	// Ensure pages exist for all views; track which pages are newly created
-	// so the sync engine can avoid treating their missing elements as deletions
-	// (#184, #188, #189).
-	newPageIDs := make(map[string]bool)
-	for _, viewID := range model.OrderedViewKeys(m) {
-		view := m.Views[viewID]
-		pageID := "view-" + viewID
-		if doc.GetPage(pageID) == nil {
-			doc.AddPage(pageID, view.Title)
-			newPageIDs[pageID] = true
-		}
-	}
-
-	// Remove orphaned view pages (views deleted or renamed in model). (#143)
-	bsync.RemoveOrphanedViewPages(doc, m)
+	newPageIDs := ensureViewPages(doc, m)
 
 	// Run sync.
 	fwdOpts := bsync.ForwardOptions{
@@ -160,7 +116,81 @@ func runSync(cmd *cobra.Command, _ []string) error {
 	if err := drawio.SaveDocument(drawioPath, doc); err != nil {
 		return exitWithCode(fmt.Errorf("saving draw.io file: %w", err), 2)
 	}
+	if err := saveSyncState(m, doc, modelPath, drawioPath, statePath); err != nil {
+		return err
+	}
 
+	if enableMermaid, _ := cmd.Flags().GetBool("mermaid"); enableMermaid {
+		mermaidOutput, _ := cmd.Flags().GetString("mermaid-output")
+		exportSyncMermaid(cmd, m, mermaidOutput, verbose && !quiet)
+	}
+	if verbose && !quiet {
+		printVerboseSyncDetails(cmd, result)
+	}
+	return reportSyncResult(result, quiet)
+}
+
+// loadSyncDocument loads the draw.io document. If the file was deleted or is an
+// empty mxfile (no diagram pages — e.g., after all views were removed), it starts
+// a new document and reports recreated, so the sync state is reset and forward
+// sync repopulates it (#149, #175).
+func loadSyncDocument(cmd *cobra.Command, drawioPath string) (doc *drawio.Document, recreated bool, err error) {
+	doc, err = drawio.LoadDocument(drawioPath)
+	if err == nil {
+		return doc, false, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) && !isEmptyMxfileError(err) {
+		return nil, false, exitWithCode(fmt.Errorf("loading draw.io file: %w", err), 2)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "WARNING: Draw.io file not found, recreating from template")
+	} else {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "WARNING: Draw.io file has no diagram pages, recreating structure")
+	}
+	return drawio.NewDocument(), true, nil
+}
+
+// loadSyncState loads the sync state (empty on first sync). When the draw.io file
+// was recreated, a stale state is discarded so that the sync engine treats all
+// model elements as new; a state of another model is refused.
+func loadSyncState(statePath, modelPath string, recreated bool) (*bsync.SyncState, error) {
+	if recreated {
+		// Remove stale state file if it exists.
+		_ = os.Remove(statePath)
+		return &bsync.SyncState{
+			Elements:      make(map[string]bsync.ElementState),
+			Relationships: []bsync.RelationshipState{},
+		}, nil
+	}
+	state, err := bsync.LoadState(statePath)
+	if err != nil {
+		return nil, exitWithCode(fmt.Errorf("loading sync state: %w", err), 2)
+	}
+	if err := bsync.CheckStateOwner(state, statePath, modelPath); err != nil {
+		return nil, exitWithCode(err, 2)
+	}
+	return state, nil
+}
+
+// ensureViewPages adds a page for every view that has none and removes the
+// pages of views that are gone (deleted or renamed in the model, #143). It
+// returns the new pages, so the sync engine does not treat their missing elements
+// as deletions (#184, #188, #189).
+func ensureViewPages(doc *drawio.Document, m *model.BausteinsichtModel) map[string]bool {
+	newPageIDs := make(map[string]bool)
+	for _, viewID := range model.OrderedViewKeys(m) {
+		pageID := "view-" + viewID
+		if doc.GetPage(pageID) == nil {
+			doc.AddPage(pageID, m.Views[viewID].Title)
+			newPageIDs[pageID] = true
+		}
+	}
+	bsync.RemoveOrphanedViewPages(doc, m)
+	return newPageIDs
+}
+
+// saveSyncState records what the model and the diagram look like after the sync.
+func saveSyncState(m *model.BausteinsichtModel, doc *drawio.Document, modelPath, drawioPath, statePath string) error {
 	absModel, _ := filepath.Abs(modelPath)
 	absDrawio, _ := filepath.Abs(drawioPath)
 	newState, err := bsync.BuildState(m, doc, absModel, absDrawio)
@@ -170,68 +200,75 @@ func runSync(cmd *cobra.Command, _ []string) error {
 	if err := bsync.SaveState(statePath, newState); err != nil {
 		return exitWithCode(fmt.Errorf("saving sync state: %w", err), 2)
 	}
+	return nil
+}
 
-	// Export Mermaid diagrams if requested
-	enableMermaid, _ := cmd.Flags().GetBool("mermaid")
-	if enableMermaid {
-		mermaidOutput, _ := cmd.Flags().GetString("mermaid-output")
-		viewKeys, diagrams, err := diagram.ExportAllViewsToMermaid(m)
-		if err != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: Mermaid export failed: %v\n", err)
-		} else {
-			viewTitles := make(map[string]string)
-			for _, viewKey := range viewKeys {
-				if view, ok := m.Views[viewKey]; ok {
-					viewTitles[viewKey] = view.Title
-				}
-			}
-			markdownContent := diagram.WrapDiagramsInMarkdown(viewKeys, diagrams, viewTitles)
-			if err := os.WriteFile(mermaidOutput, []byte(markdownContent), 0o600); err != nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: Failed to write Mermaid file: %v\n", err)
-			} else {
-				if verbose && format != "json" {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exporting Mermaid...     ✅ %s (%d views)\n", mermaidOutput, len(viewKeys))
-				}
-			}
+// exportSyncMermaid writes the Mermaid diagrams of the views to a Markdown file;
+// a failure is a warning, not an error.
+func exportSyncMermaid(cmd *cobra.Command, m *model.BausteinsichtModel, mermaidOutput string, verbose bool) {
+	markdown, views, err := buildMermaidMarkdown(m)
+	if err != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: Mermaid export failed: %v\n", err)
+		return
+	}
+	if err := os.WriteFile(mermaidOutput, []byte(markdown), 0o600); err != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: Failed to write Mermaid file: %v\n", err)
+		return
+	}
+	if verbose {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exporting Mermaid...     ✅ %s (%d views)\n", mermaidOutput, views)
+	}
+}
+
+// buildMermaidMarkdown renders every view as a Mermaid diagram in one Markdown
+// text and returns it with the number of views.
+func buildMermaidMarkdown(m *model.BausteinsichtModel) (markdown string, views int, err error) {
+	viewKeys, diagrams, err := diagram.ExportAllViewsToMermaid(m)
+	if err != nil {
+		return "", 0, err
+	}
+	viewTitles := make(map[string]string)
+	for _, viewKey := range viewKeys {
+		if view, ok := m.Views[viewKey]; ok {
+			viewTitles[viewKey] = view.Title
 		}
 	}
+	return diagram.WrapDiagramsInMarkdown(viewKeys, diagrams, viewTitles), len(viewKeys), nil
+}
 
-	// Verbose post-sync details to stderr.
-	if verbose && format != "json" {
-		if result.Forward != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Forward sync: %d elements created, %d updated, %d deleted; %d connectors created, %d updated, %d deleted\n",
-				result.Forward.ElementsCreated, result.Forward.ElementsUpdated, result.Forward.ElementsDeleted,
-				result.Forward.ConnectorsCreated, result.Forward.ConnectorsUpdated, result.Forward.ConnectorsDeleted)
-		}
-		if result.Reverse != nil {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Reverse sync: %d elements created, %d updated, %d deleted; %d relationships created, %d updated, %d deleted\n",
-				result.Reverse.ElementsCreated, result.Reverse.ElementsUpdated, result.Reverse.ElementsDeleted,
-				result.Reverse.RelationshipsCreated, result.Reverse.RelationshipsUpdated, result.Reverse.RelationshipsDeleted)
-		}
-		if len(result.Conflicts) > 0 {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Conflicts resolved: %d (model wins)\n", len(result.Conflicts))
-		}
+// printVerboseSyncDetails writes the counts of the forward and reverse sync to stderr.
+func printVerboseSyncDetails(cmd *cobra.Command, result *bsync.SyncResult) {
+	if result.Forward != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Forward sync: %d elements created, %d updated, %d deleted; %d connectors created, %d updated, %d deleted\n",
+			result.Forward.ElementsCreated, result.Forward.ElementsUpdated, result.Forward.ElementsDeleted,
+			result.Forward.ConnectorsCreated, result.Forward.ConnectorsUpdated, result.Forward.ConnectorsDeleted)
 	}
+	if result.Reverse != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Reverse sync: %d elements created, %d updated, %d deleted; %d relationships created, %d updated, %d deleted\n",
+			result.Reverse.ElementsCreated, result.Reverse.ElementsUpdated, result.Reverse.ElementsDeleted,
+			result.Reverse.RelationshipsCreated, result.Reverse.RelationshipsUpdated, result.Reverse.RelationshipsDeleted)
+	}
+	if len(result.Conflicts) > 0 {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Conflicts resolved: %d (model wins)\n", len(result.Conflicts))
+	}
+}
 
-	// Print warnings to stderr.
+// reportSyncResult prints the warnings and the summary (JSON if quiet), and
+// ends with exit code 1 if conflicts were resolved.
+func reportSyncResult(result *bsync.SyncResult, jsonOutput bool) error {
 	for _, w := range result.Warnings {
 		fmt.Fprintln(os.Stderr, "WARNING:", w)
 	}
-
-	// Output summary.
 	summary := buildSyncSummary(result)
-	if format == "json" {
+	if jsonOutput {
 		data, _ := json.MarshalIndent(summary, "", "  ")
 		fmt.Println(string(data))
 	} else {
 		printSyncSummary(summary)
 	}
-
-	// Exit code 1 if conflicts detected.
 	if len(result.Conflicts) > 0 {
 		return exitWithCode(fmt.Errorf("%d conflict(s) resolved (model wins)", len(result.Conflicts)), 1)
 	}
-
 	return nil
 }
 
