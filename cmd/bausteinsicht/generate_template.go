@@ -36,12 +36,9 @@ func runGenerateTemplate(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Auto-detect model if not provided
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return err
 	}
 
 	// Load model

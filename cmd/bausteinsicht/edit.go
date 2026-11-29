@@ -19,6 +19,31 @@ func addDryRunFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("dry-run", false, "Show what would change without saving")
 }
 
+// lockAndLoadModel resolves the model path (auto-detection), takes the lock of
+// the model, loads it and returns it with the validation errors it has before
+// the edit (key "path|message"), so that the edit can be judged by the errors
+// it adds. The caller releases the lock with the returned function.
+func lockAndLoadModel(modelPath string) (string, *model.BausteinsichtModel, map[string]bool, func(), error) {
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return "", nil, nil, nil, err
+	}
+	unlock, err := lockModel(modelPath)
+	if err != nil {
+		return "", nil, nil, nil, exitWithCode(err, 2)
+	}
+	m, err := model.Load(modelPath)
+	if err != nil {
+		unlock()
+		return "", nil, nil, nil, exitWithCode(fmt.Errorf("loading model: %w", err), 2)
+	}
+	known := make(map[string]bool)
+	for _, e := range model.Validate(m) {
+		known[e.Path+"|"+e.Message] = true
+	}
+	return modelPath, m, known, unlock, nil
+}
+
 // runEdit loads the model, applies one edit, refuses it if it would introduce
 // validation errors, and saves it (unless --dry-run). The change is written as a
 // patch of the file text, so comments and formatting stay (#685); only if the
@@ -28,28 +53,11 @@ func runEdit(cmd *cobra.Command, apply func(m *model.BausteinsichtModel) ([]mode
 	format, _ := cmd.Flags().GetString("format")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
-	}
-	unlock, err := lockModel(modelPath)
+	modelPath, m, known, unlock, err := lockAndLoadModel(modelPath)
 	if err != nil {
-		return exitWithCode(err, 2)
+		return err
 	}
 	defer unlock()
-
-	m, err := model.Load(modelPath)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
-	}
-
-	known := make(map[string]bool)
-	for _, e := range model.Validate(m) {
-		known[e.Path+"|"+e.Message] = true
-	}
 
 	changes, err := apply(m)
 	if err != nil {

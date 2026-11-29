@@ -45,12 +45,9 @@ func runAddView(cmd *cobra.Command, args []string) error {
 	}
 
 	// Load model
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return err
 	}
 
 	unlock, err := lockModel(modelPath)
