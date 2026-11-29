@@ -137,99 +137,94 @@ func parseCoverageFileDetailed(path, sourceRoot string) (map[string]*CoverageInf
 	// Read module name once
 	moduleName, _ := readModuleName(sourceRoot)
 
-	// Parse coverage blocks
 	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
+		b, ok := parseCoverageBlockLine(scanner.Text())
+		if !ok {
 			continue
 		}
-
-		parts := strings.Fields(line)
-		if len(parts) < 3 {
-			continue
-		}
-
-		// Parse "path/file.go:startLine.col,endLine.col"
-		locParts := strings.Split(parts[0], ":")
-		if len(locParts) != 2 {
-			continue
-		}
-		importPath := locParts[0]
-		rangeParts := strings.Split(locParts[1], ",")
-		if len(rangeParts) != 2 {
-			continue
-		}
-
-		startParts := strings.Split(rangeParts[0], ".")
-		endParts := strings.Split(rangeParts[1], ".")
-		if len(startParts) != 2 || len(endParts) != 2 {
-			continue
-		}
-
-		startLine, _ := strconv.Atoi(startParts[0])
-		startCol, _ := strconv.Atoi(startParts[1])
-		endLine, _ := strconv.Atoi(endParts[0])
-		endCol, _ := strconv.Atoi(endParts[1])
-
-		stmtCount, _ := strconv.Atoi(parts[1])
-		count, _ := strconv.Atoi(parts[2])
-
-		// Aggregate by package
-		pkg := extractPackage(importPath)
+		pkg := extractPackage(b.importPath)
 		if pkgCoverage[pkg] == nil {
 			pkgCoverage[pkg] = &CoverageInfo{Package: pkg}
 		}
-		pkgCoverage[pkg].StmtTotal += stmtCount
-		if count > 0 {
-			pkgCoverage[pkg].StmtCovered += stmtCount
-		}
+		addBlock(&pkgCoverage[pkg].StmtTotal, &pkgCoverage[pkg].StmtCovered, b.block)
 
-		// Store file-level block
-		if fileCoverage[importPath] == nil {
-			localPath := resolveModulePath(importPath, sourceRoot, moduleName)
-			fileCoverage[importPath] = &FileCoverage{
-				ImportPath: importPath,
-				LocalPath:  localPath,
+		if fileCoverage[b.importPath] == nil {
+			fileCoverage[b.importPath] = &FileCoverage{
+				ImportPath: b.importPath,
+				LocalPath:  resolveModulePath(b.importPath, sourceRoot, moduleName),
 			}
 		}
-		fc := fileCoverage[importPath]
-		fc.StmtTotal += stmtCount
-		if count > 0 {
-			fc.StmtCovered += stmtCount
-		}
-		fc.Blocks = append(fc.Blocks, CoverageBlock{
-			StartLine: startLine,
-			StartCol:  startCol,
-			EndLine:   endLine,
-			EndCol:    endCol,
-			NumStmt:   stmtCount,
-			Count:     count,
-		})
+		fc := fileCoverage[b.importPath]
+		addBlock(&fc.StmtTotal, &fc.StmtCovered, b.block)
+		fc.Blocks = append(fc.Blocks, b.block)
 	}
 
-	// Read source lines for each file and embed in FileCoverage
+	finishCoverage(pkgCoverage, fileCoverage)
+	return pkgCoverage, &CoverageDetails{Files: fileCoverage, ModuleName: moduleName}, nil
+}
+
+// finishCoverage embeds the source lines of every file and calculates the
+// percentages of the packages (a package under 80% is a low coverage one) and files.
+func finishCoverage(pkgCoverage map[string]*CoverageInfo, fileCoverage map[string]*FileCoverage) {
 	for _, fc := range fileCoverage {
-		if fc.LocalPath != "" {
-			if sourceLines := readSourceLines(fc.LocalPath); sourceLines != nil {
-				fc.SourceLines = sourceLines
-			}
+		if sourceLines := readSourceLines(fc.LocalPath); sourceLines != nil {
+			fc.SourceLines = sourceLines
+		}
+		if fc.StmtTotal > 0 {
+			fc.Coverage = float64(fc.StmtCovered) * 100 / float64(fc.StmtTotal)
 		}
 	}
-
-	// Calculate percentages
 	for _, info := range pkgCoverage {
 		if info.StmtTotal > 0 {
 			info.Coverage = float64(info.StmtCovered) * 100 / float64(info.StmtTotal)
 			info.IsLowCoverage = info.Coverage < 80
 		}
 	}
-	for _, fc := range fileCoverage {
-		if fc.StmtTotal > 0 {
-			fc.Coverage = float64(fc.StmtCovered) * 100 / float64(fc.StmtTotal)
-		}
+}
+
+// addBlock counts the statements of a block, and as covered if it was run.
+func addBlock(total, covered *int, b CoverageBlock) {
+	*total += b.NumStmt
+	if b.Count > 0 {
+		*covered += b.NumStmt
+	}
+}
+
+// coverageLine is one parsed line of a coverage profile.
+type coverageLine struct {
+	importPath string
+	block      CoverageBlock
+}
+
+// parseCoverageBlockLine parses "path/file.go:startLine.col,endLine.col numStmt count";
+// ok is false for a line that has another form.
+func parseCoverageBlockLine(line string) (coverageLine, bool) {
+	parts := strings.Fields(line)
+	if len(parts) < 3 {
+		return coverageLine{}, false
+	}
+	locParts := strings.Split(parts[0], ":")
+	if len(locParts) != 2 {
+		return coverageLine{}, false
+	}
+	rangeParts := strings.Split(locParts[1], ",")
+	if len(rangeParts) != 2 {
+		return coverageLine{}, false
+	}
+	startParts := strings.Split(rangeParts[0], ".")
+	endParts := strings.Split(rangeParts[1], ".")
+	if len(startParts) != 2 || len(endParts) != 2 {
+		return coverageLine{}, false
 	}
 
-	return pkgCoverage, &CoverageDetails{Files: fileCoverage, ModuleName: moduleName}, nil
+	var b CoverageBlock
+	b.StartLine, _ = strconv.Atoi(startParts[0])
+	b.StartCol, _ = strconv.Atoi(startParts[1])
+	b.EndLine, _ = strconv.Atoi(endParts[0])
+	b.EndCol, _ = strconv.Atoi(endParts[1])
+	b.NumStmt, _ = strconv.Atoi(parts[1])
+	b.Count, _ = strconv.Atoi(parts[2])
+	return coverageLine{importPath: locParts[0], block: b}, true
 }
 
 // readModuleName reads the module name from go.mod

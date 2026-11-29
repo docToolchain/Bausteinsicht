@@ -56,25 +56,37 @@ func childRange(data []byte, start int, seg string) (entry, valStart, valEnd int
 	n := len(data)
 	i := skipWhitespaceAndComments(data, start, n)
 	if idx, isIdx := arrayIndex(seg); isIdx {
-		if i >= n || data[i] != '[' {
-			return 0, 0, 0, fmt.Errorf("segment %s: expected an array", seg)
+		return arrayChildRange(data, i, seg, idx)
+	}
+	return objectChildRange(data, i, seg)
+}
+
+// arrayChildRange finds the element idx of the array that starts at data[i].
+func arrayChildRange(data []byte, i int, seg string, idx int) (entry, valStart, valEnd int, err error) {
+	n := len(data)
+	if i >= n || data[i] != '[' {
+		return 0, 0, 0, fmt.Errorf("segment %s: expected an array", seg)
+	}
+	i++
+	for k := 0; ; k++ {
+		i = skipWhitespaceAndComments(data, i, n)
+		if i >= n || data[i] == ']' {
+			return 0, 0, 0, fmt.Errorf("segment %s: the array has only %d element(s)", seg, k)
 		}
-		i++
-		for k := 0; ; k++ {
-			i = skipWhitespaceAndComments(data, i, n)
-			if i >= n || data[i] == ']' {
-				return 0, 0, 0, fmt.Errorf("segment %s: the array has only %d element(s)", seg, k)
-			}
-			e := skipValue(data, i, n)
-			if k == idx {
-				return i, i, e, nil
-			}
-			i = skipWhitespaceAndComments(data, e, n)
-			if i < n && data[i] == ',' {
-				i++
-			}
+		e := skipValue(data, i, n)
+		if k == idx {
+			return i, i, e, nil
+		}
+		i = skipWhitespaceAndComments(data, e, n)
+		if i < n && data[i] == ',' {
+			i++
 		}
 	}
+}
+
+// objectChildRange finds the member seg of the object that starts at data[i].
+func objectChildRange(data []byte, i int, seg string) (entry, valStart, valEnd int, err error) {
+	n := len(data)
 	if i >= n || data[i] != '{' {
 		return 0, 0, 0, fmt.Errorf("segment %q: expected an object", seg)
 	}
@@ -84,26 +96,34 @@ func childRange(data []byte, start int, seg string) (entry, valStart, valEnd int
 		if i >= n || data[i] == '}' {
 			return 0, 0, 0, fmt.Errorf("key %q not found", seg)
 		}
-		if data[i] != '"' {
-			return 0, 0, 0, fmt.Errorf("expected '\"' at offset %d", i)
+		keyStart, key, valStart, err := readMember(data, i, n)
+		if err != nil {
+			return 0, 0, 0, err
 		}
-		keyStart := i
-		keyEnd := skipString(data, i, n)
-		key := string(data[keyStart+1 : keyEnd-1])
-		i = skipWhitespaceAndComments(data, keyEnd, n)
-		if i >= n || data[i] != ':' {
-			return 0, 0, 0, fmt.Errorf("expected ':' after key %q", key)
-		}
-		i = skipWhitespaceAndComments(data, i+1, n)
-		e := skipValue(data, i, n)
+		e := skipValue(data, valStart, n)
 		if key == seg {
-			return keyStart, i, e, nil
+			return keyStart, valStart, e, nil
 		}
 		i = skipWhitespaceAndComments(data, e, n)
 		if i < n && data[i] == ',' {
 			i++
 		}
 	}
+}
+
+// readMember reads the key of the object member that starts at data[i] and the
+// colon after it, and returns where the key starts and where its value starts.
+func readMember(data []byte, i, n int) (keyStart int, key string, valStart int, err error) {
+	if data[i] != '"' {
+		return 0, "", 0, fmt.Errorf("expected '\"' at offset %d", i)
+	}
+	keyEnd := skipString(data, i, n)
+	key = string(data[i+1 : keyEnd-1])
+	j := skipWhitespaceAndComments(data, keyEnd, n)
+	if j >= n || data[j] != ':' {
+		return 0, "", 0, fmt.Errorf("expected ':' after key %q", key)
+	}
+	return i, key, skipWhitespaceAndComments(data, j+1, n), nil
 }
 
 // locateEntry returns the entry range for the last segment of path.
@@ -167,20 +187,56 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 	n := len(data)
 
 	// After the value: an optional comma, then an optional comment up to the end of the line.
-	j := valEnd
-	for j < n && (data[j] == ' ' || data[j] == '\t') {
-		j++
-	}
+	j := skipBlanks(data, valEnd)
 	hadComma := false
 	if j < n && data[j] == ',' {
 		hadComma = true
 		j++
 	}
+	k, endOfLine := endOfEntryLine(data, j)
+
+	ls := entry
+	for ls > 0 && (data[ls-1] == ' ' || data[ls-1] == '\t') {
+		ls--
+	}
+	ownLines := (ls == 0 || data[ls-1] == '\n') && endOfLine
+
+	var start, end int
+	if ownLines {
+		start, end = withCommentLinesAbove(data, ls), k
+	} else {
+		// On a line with other content: remove the entry and its comma only.
+		start, end = entry, skipBlanks(data, j)
+	}
+
+	out := append([]byte{}, data[:start]...)
+	out = append(out, data[end:]...)
+	if hadComma {
+		return out, nil
+	}
+	// The removed entry was the last: the entry before it must lose its comma.
+	return dropPreviousComma(out, start)
+}
+
+// skipBlanks returns the offset of the first byte from j on that is not a
+// space or a tab.
+func skipBlanks(data []byte, j int) int {
+	for j < len(data) && (data[j] == ' ' || data[j] == '\t') {
+		j++
+	}
+	return j
+}
+
+// endOfEntryLine skips, from offset j (after the entry's comma), spaces, an
+// optional // comment and the line break. It returns the offset after the line
+// break and whether nothing but a comment followed on the line.
+func endOfEntryLine(data []byte, j int) (after int, endOfLine bool) {
+	n := len(data)
 	k := j
 	for k < n && (data[k] == ' ' || data[k] == '\t') {
 		k++
 	}
-	endOfLine := k >= n || data[k] == '\n' || data[k] == '\r' ||
+	endOfLine = k >= n || data[k] == '\n' || data[k] == '\r' ||
 		(k+1 < n && data[k] == '/' && data[k+1] == '/')
 	if k+1 < n && data[k] == '/' && data[k+1] == '/' {
 		for k < n && data[k] != '\n' {
@@ -193,43 +249,24 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 	if k < n && data[k] == '\n' {
 		k++
 	}
+	return k, endOfLine
+}
 
-	ls := entry
-	for ls > 0 && (data[ls-1] == ' ' || data[ls-1] == '\t') {
-		ls--
-	}
-	ownLines := (ls == 0 || data[ls-1] == '\n') && endOfLine
-
-	var start, end int
-	if ownLines {
-		start, end = ls, k
-		// The comment lines directly above describe the entry.
-		for start > 0 {
-			prev := start - 1 // the '\n' that ends the previous line
-			pl := prev
-			for pl > 0 && data[pl-1] != '\n' {
-				pl--
-			}
-			if !strings.HasPrefix(strings.TrimSpace(string(data[pl:prev])), "//") {
-				break
-			}
-			start = pl
+// withCommentLinesAbove moves the start of a removal up over the comment lines
+// that sit directly above it: they describe the entry.
+func withCommentLinesAbove(data []byte, start int) int {
+	for start > 0 {
+		prev := start - 1 // the '\n' that ends the previous line
+		pl := prev
+		for pl > 0 && data[pl-1] != '\n' {
+			pl--
 		}
-	} else {
-		// On a line with other content: remove the entry and its comma only.
-		start, end = entry, j
-		for end < n && (data[end] == ' ' || data[end] == '\t') {
-			end++
+		if !strings.HasPrefix(strings.TrimSpace(string(data[pl:prev])), "//") {
+			break
 		}
+		start = pl
 	}
-
-	out := append([]byte{}, data[:start]...)
-	out = append(out, data[end:]...)
-	if hadComma {
-		return out, nil
-	}
-	// The removed entry was the last: the entry before it must lose its comma.
-	return dropPreviousComma(out, start)
+	return start
 }
 
 // dropPreviousComma removes the comma that ends the last entry before offset

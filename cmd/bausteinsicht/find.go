@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
@@ -74,10 +75,14 @@ func runFind(cmd *cobra.Command, args []string) error {
 }
 
 func printFindText(cmd *cobra.Command, resp search.Response) error {
-	out := cmd.OutOrStdout()
+	_, err := io.WriteString(cmd.OutOrStdout(), formatFindText(resp))
+	return err
+}
+
+// formatFindText is the text of the search results, grouped by type.
+func formatFindText(resp search.Response) string {
 	if resp.Total == 0 {
-		_, err := fmt.Fprintf(out, "No results for %q.\n", resp.Query)
-		return err
+		return fmt.Sprintf("No results for %q.\n", resp.Query)
 	}
 
 	header := fmt.Sprintf("Search results for %q (%d match", resp.Query, resp.Total)
@@ -85,17 +90,10 @@ func printFindText(cmd *cobra.Command, resp search.Response) error {
 		header += "es"
 	}
 	header += ")"
-	if _, err := fmt.Fprintln(out, header); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(out, strings.Repeat("=", len(header))); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(out); err != nil {
-		return err
-	}
+	var sb strings.Builder
+	sb.WriteString(header + "\n")
+	sb.WriteString(strings.Repeat("=", len(header)) + "\n\n")
 
-	// Group by type for display.
 	var elements, relationships, views []search.Result
 	for _, r := range resp.Results {
 		switch r.Type {
@@ -107,59 +105,34 @@ func printFindText(cmd *cobra.Command, resp search.Response) error {
 			views = append(views, r)
 		}
 	}
+	writeFindGroup(&sb, "Elements", elements, func(r search.Result) string {
+		extra := ""
+		if r.Technology != "" {
+			extra = "  technology: " + r.Technology
+		}
+		return fmt.Sprintf("  %-28s [%-10s]  %-35s%s  score: %d\n", r.ID, r.Kind, fmt.Sprintf("%q", r.Title), extra, r.Score)
+	})
+	writeFindGroup(&sb, "Relationships", relationships, func(r search.Result) string {
+		label := ""
+		if r.Title != "" {
+			label = fmt.Sprintf("%q", r.Title)
+		}
+		return fmt.Sprintf("  %-28s  %s → %s  %s  score: %d\n", r.ID, r.From, r.To, label, r.Score)
+	})
+	writeFindGroup(&sb, "Views", views, func(r search.Result) string {
+		return fmt.Sprintf("  %-28s  %-35s  score: %d\n", r.ID, fmt.Sprintf("%q", r.Title), r.Score)
+	})
+	return sb.String()
+}
 
-	if len(elements) > 0 {
-		if _, err := fmt.Fprintf(out, "Elements (%d):\n", len(elements)); err != nil {
-			return err
-		}
-		for _, r := range elements {
-			extra := ""
-			if r.Technology != "" {
-				extra = "  technology: " + r.Technology
-			}
-			if _, err := fmt.Fprintf(out, "  %-28s [%-10s]  %-35s%s  score: %d\n",
-				r.ID, r.Kind, fmt.Sprintf("%q", r.Title), extra, r.Score); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprintln(out); err != nil {
-			return err
-		}
+// writeFindGroup writes the results of one type under a title, if there are any.
+func writeFindGroup(sb *strings.Builder, title string, results []search.Result, line func(search.Result) string) {
+	if len(results) == 0 {
+		return
 	}
-
-	if len(relationships) > 0 {
-		if _, err := fmt.Fprintf(out, "Relationships (%d):\n", len(relationships)); err != nil {
-			return err
-		}
-		for _, r := range relationships {
-			label := ""
-			if r.Title != "" {
-				label = fmt.Sprintf("%q", r.Title)
-			}
-			if _, err := fmt.Fprintf(out, "  %-28s  %s → %s  %s  score: %d\n",
-				r.ID, r.From, r.To, label, r.Score); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprintln(out); err != nil {
-			return err
-		}
+	fmt.Fprintf(sb, "%s (%d):\n", title, len(results))
+	for _, r := range results {
+		sb.WriteString(line(r))
 	}
-
-	if len(views) > 0 {
-		if _, err := fmt.Fprintf(out, "Views (%d):\n", len(views)); err != nil {
-			return err
-		}
-		for _, r := range views {
-			if _, err := fmt.Fprintf(out, "  %-28s  %-35s  score: %d\n",
-				r.ID, fmt.Sprintf("%q", r.Title), r.Score); err != nil {
-				return err
-			}
-		}
-		if _, err := fmt.Fprintln(out); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	sb.WriteString("\n")
 }

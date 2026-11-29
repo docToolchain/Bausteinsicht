@@ -71,27 +71,9 @@ func runExport(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Load model to get view keys.
-	m, err := model.Load(modelPath)
+	doc, m, err := loadModelAndDiagramForExport(modelPath, drawioPath, viewFilter)
 	if err != nil {
-		return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
-	}
-
-	if len(m.Views) == 0 {
-		return exitWithCode(fmt.Errorf("no views to export"), 2)
-	}
-
-	// If a specific view was requested, check it exists.
-	if viewFilter != "" {
-		if _, ok := m.Views[viewFilter]; !ok {
-			return exitWithCode(fmt.Errorf("view %q not found in model", viewFilter), 2)
-		}
-	}
-
-	// Load draw.io document to get page ordering.
-	doc, err := drawio.LoadDocument(drawioPath)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("loading draw.io file: %w", err), 2)
+		return err
 	}
 
 	// Resolve draw.io CLI binary: --drawio-path flag, then
@@ -110,42 +92,17 @@ func runExport(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("creating output directory: %w", err), 2)
 	}
 
-	// Build the list of pages to export.
-	pages := doc.Pages()
-	type viewExport struct {
-		key       string
-		pageIndex int // 1-based
-	}
-	var exports []viewExport
-
-	for _, viewKey := range model.OrderedViewKeys(m) {
-		if viewFilter != "" && viewKey != viewFilter {
-			continue
-		}
-		pageID := "view-" + viewKey
-		for i, p := range pages {
-			if p.ID() == pageID {
-				exports = append(exports, viewExport{key: viewKey, pageIndex: i + 1})
-				break
-			}
-		}
-	}
-
+	exports := pagesToExport(doc, m, viewFilter)
 	if len(exports) == 0 {
 		return exitWithCode(fmt.Errorf("no matching pages found in draw.io file"), 2)
 	}
 
-	// Export each page.
-	var files []string
-	var exportErrors []string
-
+	var files, exportErrors []string
 	for _, ex := range exports {
 		outFile := filepath.Join(outputDir, export.OutputFileName(ex.key, imageFormat))
-
 		if verbose && format != "json" {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exporting view %q to %s\n", ex.key, outFile)
 		}
-
 		err := export.ExportPage(binary, export.ExportOptions{
 			Format:       imageFormat,
 			PageIndex:    ex.pageIndex,
@@ -162,7 +119,63 @@ func runExport(cmd *cobra.Command, _ []string) error {
 		files = append(files, outFile)
 	}
 
-	// Output results.
+	printExportResult(cmd, format, files, exportErrors)
+	if len(exportErrors) > 0 {
+		return exitWithCode(fmt.Errorf("%d export(s) failed", len(exportErrors)), 1)
+	}
+	return nil
+}
+
+// loadModelAndDiagramForExport loads the model (it must have views, and the
+// requested view must exist) and the draw.io document, which gives the order of
+// the pages.
+func loadModelAndDiagramForExport(modelPath, drawioPath, viewFilter string) (*drawio.Document, *model.BausteinsichtModel, error) {
+	m, err := model.Load(modelPath)
+	if err != nil {
+		return nil, nil, exitWithCode(fmt.Errorf("loading model: %w", err), 2)
+	}
+	if len(m.Views) == 0 {
+		return nil, nil, exitWithCode(fmt.Errorf("no views to export"), 2)
+	}
+	if viewFilter != "" {
+		if _, ok := m.Views[viewFilter]; !ok {
+			return nil, nil, exitWithCode(fmt.Errorf("view %q not found in model", viewFilter), 2)
+		}
+	}
+	doc, err := drawio.LoadDocument(drawioPath)
+	if err != nil {
+		return nil, nil, exitWithCode(fmt.Errorf("loading draw.io file: %w", err), 2)
+	}
+	return doc, m, nil
+}
+
+// viewExport is a view to export and the 1-based index of its page.
+type viewExport struct {
+	key       string
+	pageIndex int
+}
+
+// pagesToExport finds the page of every view (or of the requested view only), in
+// the order of the views.
+func pagesToExport(doc *drawio.Document, m *model.BausteinsichtModel, viewFilter string) []viewExport {
+	pages := doc.Pages()
+	var exports []viewExport
+	for _, viewKey := range model.OrderedViewKeys(m) {
+		if viewFilter != "" && viewKey != viewFilter {
+			continue
+		}
+		for i, p := range pages {
+			if p.ID() == "view-"+viewKey {
+				exports = append(exports, viewExport{key: viewKey, pageIndex: i + 1})
+				break
+			}
+		}
+	}
+	return exports
+}
+
+// printExportResult prints the exported files and the errors, as JSON or text.
+func printExportResult(cmd *cobra.Command, format string, files, exportErrors []string) {
 	if format == "json" {
 		result := exportResultJSON{
 			Files:   files,
@@ -171,17 +184,12 @@ func runExport(cmd *cobra.Command, _ []string) error {
 		}
 		out, _ := json.MarshalIndent(result, "", "  ")
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(out))
-	} else {
-		for _, f := range files {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Exported: %s\n", f)
-		}
-		for _, e := range exportErrors {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", e)
-		}
+		return
 	}
-
-	if len(exportErrors) > 0 {
-		return exitWithCode(fmt.Errorf("%d export(s) failed", len(exportErrors)), 1)
+	for _, f := range files {
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Exported: %s\n", f)
 	}
-	return nil
+	for _, e := range exportErrors {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: %s\n", e)
+	}
 }

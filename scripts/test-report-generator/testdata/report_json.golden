@@ -1,0 +1,216 @@
+{
+  "timestamp": "2006-01-02T15:04:05Z",
+  "tests": {
+    "total": 4,
+    "passed": 2,
+    "failed": 1,
+    "skipped": 1,
+    "pass_rate": 50,
+    "total_time_seconds": 5.25,
+    "by_package": {
+      "p/a": {
+        "package": "p/a",
+        "total": 2,
+        "passed": 1,
+        "failed": 1,
+        "skipped": 0,
+        "pass_rate": 50,
+        "total_time_seconds": 2
+      },
+      "p/b": {
+        "package": "p/b",
+        "total": 2,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 1,
+        "pass_rate": 50,
+        "total_time_seconds": 3.25
+      }
+    },
+    "by_type": {
+      "integration": {
+        "type": "integration",
+        "total": 2,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 1,
+        "pass_rate": 50
+      },
+      "regression": {
+        "type": "regression",
+        "total": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "pass_rate": 0
+      },
+      "unit": {
+        "type": "unit",
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "pass_rate": 100
+      }
+    }
+  },
+  "coverage": {
+    "example.com/m/good": {
+      "package": "example.com/m/good",
+      "coverage": 95,
+      "stmt_covered": 19,
+      "stmt_total": 20,
+      "is_low_coverage": false
+    },
+    "example.com/m/pkg": {
+      "package": "example.com/m/pkg",
+      "coverage": 40,
+      "stmt_covered": 4,
+      "stmt_total": 10,
+      "is_low_coverage": true
+    }
+  },
+  "delta": {
+    "pass_rate_change": -50,
+    "coverage_change": -13.333333333333329,
+    "performance_change": -73.75,
+    "new_failures": 1,
+    "resolved_failures": 0
+  },
+  "low_coverage_packages": [
+    "example.com/m/pkg"
+  ],
+  "slowest_tests": [
+    {
+      "package": "p/b",
+      "test": "TestIntegrationDB",
+      "elapsed_seconds": 3.25
+    },
+    {
+      "package": "p/a",
+      "test": "TestStaleState",
+      "elapsed_seconds": 1.5
+    },
+    {
+      "package": "p/a",
+      "test": "TestOne",
+      "elapsed_seconds": 0.5
+    },
+    {
+      "package": "p/b",
+      "test": "TestIntegrationDB",
+      "elapsed_seconds": 3.25
+    },
+    {
+      "package": "p/a",
+      "test": "TestStaleState",
+      "elapsed_seconds": 1.5
+    }
+  ],
+  "regression_tests": {
+    "total": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "pass_rate": 0
+  },
+  "coverage_details": {
+    "files": {
+      "example.com/m/good/g.go": {
+        "import_path": "example.com/m/good/g.go",
+        "local_path": "",
+        "stmt_total": 0,
+        "stmt_covered": 0,
+        "coverage": 90,
+        "blocks": [
+          {
+            "start_line": 1,
+            "start_col": 0,
+            "end_line": 1,
+            "end_col": 0,
+            "num_stmt": 1,
+            "count": 2
+          }
+        ],
+        "source_lines": [
+          "",
+          "package good"
+        ]
+      },
+      "example.com/m/mid/m.go": {
+        "import_path": "example.com/m/mid/m.go",
+        "local_path": "",
+        "stmt_total": 0,
+        "stmt_covered": 0,
+        "coverage": 60,
+        "blocks": [
+          {
+            "start_line": 1,
+            "start_col": 0,
+            "end_line": 1,
+            "end_col": 0,
+            "num_stmt": 1,
+            "count": 0
+          }
+        ],
+        "source_lines": [
+          "",
+          "package mid"
+        ]
+      },
+      "example.com/m/nosrc.go": {
+        "import_path": "example.com/m/nosrc.go",
+        "local_path": "",
+        "stmt_total": 0,
+        "stmt_covered": 0,
+        "coverage": 0,
+        "blocks": null
+      },
+      "example.com/m/pkg/a.go": {
+        "import_path": "example.com/m/pkg/a.go",
+        "local_path": "",
+        "stmt_total": 3,
+        "stmt_covered": 1,
+        "coverage": 33.3,
+        "blocks": [
+          {
+            "start_line": 1,
+            "start_col": 0,
+            "end_line": 2,
+            "end_col": 0,
+            "num_stmt": 1,
+            "count": 1
+          },
+          {
+            "start_line": 3,
+            "start_col": 0,
+            "end_line": 4,
+            "end_col": 0,
+            "num_stmt": 2,
+            "count": 0
+          }
+        ],
+        "source_lines": [
+          "",
+          "package pkg",
+          "// \u003cb\u003e",
+          "func A() {}",
+          "}"
+        ]
+      },
+      "example.com/m/pkg/a_test.go": {
+        "import_path": "example.com/m/pkg/a_test.go",
+        "local_path": "",
+        "stmt_total": 0,
+        "stmt_covered": 0,
+        "coverage": 0,
+        "blocks": null,
+        "source_lines": [
+          "",
+          "x"
+        ]
+      }
+    },
+    "module_name": "example.com/m"
+  }
+}

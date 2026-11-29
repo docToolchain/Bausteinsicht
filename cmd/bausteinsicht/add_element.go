@@ -80,54 +80,15 @@ func runAddElement(cmd *cobra.Command, args []string) error {
 		)
 	}
 
-	// Build element
 	elem := model.Element{
 		Kind:        kind,
 		Title:       title,
 		Technology:  technology,
 		Description: description,
 	}
-
-	fullID := id
-
-	if parent != "" {
-		// Validate parent exists
-		parentElem, err := model.Resolve(m, parent)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("parent %q not found: %w", parent, err), 1)
-		}
-
-		// Validate parent's kind allows children.
-		if spec, ok := m.Specification.Elements[parentElem.Kind]; !ok || !spec.Container {
-			return exitWithCode(
-				fmt.Errorf("element %q (kind: %s) is not a container and cannot have children", parent, parentElem.Kind),
-				1,
-			)
-		}
-
-		// Check duplicate within parent's children
-		if parentElem.Children != nil {
-			if _, exists := parentElem.Children[id]; exists {
-				return exitWithCode(fmt.Errorf("element %q already exists under %q", id, parent), 1)
-			}
-		}
-
-		// Add to parent's children — need to update in-place through the model
-		if err := addChildToParent(m, parent, id, elem); err != nil {
-			return exitWithCode(err, 1)
-		}
-
-		fullID = parent + "." + id
-	} else {
-		// Check duplicate at top level
-		if _, exists := m.Model[id]; exists {
-			return exitWithCode(fmt.Errorf("element %q already exists at top level", id), 1)
-		}
-
-		if m.Model == nil {
-			m.Model = make(map[string]model.Element)
-		}
-		m.Model[id] = elem
+	fullID, err := insertElement(m, parent, id, elem)
+	if err != nil {
+		return err
 	}
 
 	// Save model — use comment-preserving insertion. (#122)
@@ -135,7 +96,6 @@ func runAddElement(cmd *cobra.Command, args []string) error {
 		return exitWithCode(fmt.Errorf("saving model: %w", err), 2)
 	}
 
-	// Output
 	if format == "json" {
 		out := map[string]string{
 			"id":    fullID,
@@ -153,8 +113,40 @@ func runAddElement(cmd *cobra.Command, args []string) error {
 	} else {
 		fmt.Printf("Added element '%s' (kind: %s) to model.\n", fullID, kind)
 	}
-
 	return nil
+}
+
+// insertElement adds the element to the model, under the parent (which must
+// exist and be a container) or at the top level, and returns its full ID.
+func insertElement(m *model.BausteinsichtModel, parent, id string, elem model.Element) (string, error) {
+	if parent == "" {
+		if _, exists := m.Model[id]; exists {
+			return "", exitWithCode(fmt.Errorf("element %q already exists at top level", id), 1)
+		}
+		if m.Model == nil {
+			m.Model = make(map[string]model.Element)
+		}
+		m.Model[id] = elem
+		return id, nil
+	}
+
+	parentElem, err := model.Resolve(m, parent)
+	if err != nil {
+		return "", exitWithCode(fmt.Errorf("parent %q not found: %w", parent, err), 1)
+	}
+	if spec, ok := m.Specification.Elements[parentElem.Kind]; !ok || !spec.Container {
+		return "", exitWithCode(
+			fmt.Errorf("element %q (kind: %s) is not a container and cannot have children", parent, parentElem.Kind),
+			1,
+		)
+	}
+	if _, exists := parentElem.Children[id]; exists {
+		return "", exitWithCode(fmt.Errorf("element %q already exists under %q", id, parent), 1)
+	}
+	if err := addChildToParent(m, parent, id, elem); err != nil {
+		return "", exitWithCode(err, 1)
+	}
+	return parent + "." + id, nil
 }
 
 // addChildToParent traverses the model to the parent and adds the child element.

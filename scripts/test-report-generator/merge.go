@@ -101,25 +101,35 @@ func renderOverviewTab(reports []OSReport) string {
 					<th>Coverage</th>
 				</tr>
 `)
-
 	for _, osReport := range reports {
-		overallCov := calculateOverallCoverage(osReport.Report.Coverage)
-		passed := osReport.Report.Tests.Passed
-		failed := osReport.Report.Tests.Failed
-		passRate := osReport.Report.Tests.PassRate
-		duration := osReport.Report.Tests.TotalTime
+		writePlatformRow(&buf, osReport)
+	}
+	buf.WriteString(`			</table>
+		</div>
+`)
 
-		failedStyle := ""
-		if failed > 0 {
-			failedStyle = ` class="highlight-fail"`
-		}
+	if packageDiffs := getPackageDifferences(reports); len(packageDiffs) > 0 {
+		writePackageDifferences(&buf, reports, packageDiffs)
+	}
+	return buf.String()
+}
 
-		covStyle := ""
-		if overallCov < 80 {
-			covStyle = ` class="highlight-warn"`
-		}
+// writePlatformRow writes the row of the platform comparison; failures and a
+// coverage below 80% are highlighted.
+func writePlatformRow(buf *strings.Builder, osReport OSReport) {
+	tests := osReport.Report.Tests
+	overallCov := calculateOverallCoverage(osReport.Report.Coverage)
 
-		buf.WriteString(fmt.Sprintf(`				<tr>
+	failedStyle := ""
+	if tests.Failed > 0 {
+		failedStyle = ` class="highlight-fail"`
+	}
+	covStyle := ""
+	if overallCov < 80 {
+		covStyle = ` class="highlight-warn"`
+	}
+
+	fmt.Fprintf(buf, `				<tr>
 					<td>%s %s</td>
 					<td>%d</td>
 					<td>%d</td>
@@ -129,66 +139,63 @@ func renderOverviewTab(reports []OSReport) string {
 					<td>%.2fs</td>
 					<td%s>%.1f%%</td>
 				</tr>
-`, osReport.Icon, osReport.Label, osReport.Report.Tests.Total, passed, failedStyle, failed, osReport.Report.Tests.Skipped, passRate, duration, covStyle, overallCov))
-	}
+`, osReport.Icon, osReport.Label, tests.Total, tests.Passed, failedStyle, tests.Failed, tests.Skipped, tests.PassRate, tests.TotalTime, covStyle, overallCov)
+}
 
-	buf.WriteString(`			</table>
-		</div>
-`)
-
-	// Package differences
-	packageDiffs := getPackageDifferences(reports)
-	if len(packageDiffs) > 0 {
-		buf.WriteString(`		<div class="chart-section">
+// writePackageDifferences writes, per package with differences, the failed,
+// total and passed tests of every platform.
+func writePackageDifferences(buf *strings.Builder, reports []OSReport, packageDiffs map[string]*PackageStats) {
+	buf.WriteString(`		<div class="chart-section">
 			<h2>📦 Package Differences</h2>
 			<p style="font-size: 0.9em; color: #666; margin-bottom: 15px;">Showing packages with test count or failure differences across platforms</p>
 			<table class="comparison-table">
 				<tr>
 					<th>Package</th>
 `)
+	for _, osReport := range reports {
+		fmt.Fprintf(buf, `					<th>%s %s</th>
+`, osReport.Icon, osReport.Label)
+	}
+	buf.WriteString(`				</tr>
+`)
+
+	for _, pkg := range sortedPackages(packageDiffs) {
+		buf.WriteString(`				<tr>
+`)
+		fmt.Fprintf(buf, `					<td><code>%s</code></td>
+`, pkg)
 		for _, osReport := range reports {
-			buf.WriteString(fmt.Sprintf(`					<th>%s %s</th>
-`, osReport.Icon, osReport.Label))
+			writePackageCell(buf, osReport.Report.Tests.ByPackage[pkg])
 		}
 		buf.WriteString(`				</tr>
 `)
-
-		for _, pkg := range sortedPackages(packageDiffs) {
-			buf.WriteString(`				<tr>
-`)
-			buf.WriteString(fmt.Sprintf(`					<td><code>%s</code></td>
-`, pkg))
-
-			for _, osReport := range reports {
-				if stats, ok := osReport.Report.Tests.ByPackage[pkg]; ok {
-					style := ""
-					if stats.Failed > 0 {
-						style = ` class="highlight-fail"`
-					}
-					buf.WriteString(fmt.Sprintf(`					<td%s>%d / %d (✅ %d)</td>
-`, style, stats.Failed, stats.Total, stats.Passed))
-				} else {
-					buf.WriteString(`					<td style="color: #999;">N/A</td>
-`)
-				}
-			}
-			buf.WriteString(`				</tr>
-`)
-		}
-
-		buf.WriteString(`			</table>
-		</div>
-`)
 	}
 
-	return buf.String()
+	buf.WriteString(`			</table>
+		</div>
+`)
+}
+
+// writePackageCell writes the cell of a package on one platform; stats is nil
+// if the platform does not have the package.
+func writePackageCell(buf *strings.Builder, stats *PackageStats) {
+	if stats == nil {
+		buf.WriteString(`					<td style="color: #999;">N/A</td>
+`)
+		return
+	}
+	style := ""
+	if stats.Failed > 0 {
+		style = ` class="highlight-fail"`
+	}
+	fmt.Fprintf(buf, `					<td%s>%d / %d (✅ %d)</td>
+`, style, stats.Failed, stats.Total, stats.Passed)
 }
 
 // getPackageDifferences returns a map of packages that have differences across OS reports
 func getPackageDifferences(reports []OSReport) map[string]*PackageStats {
 	diffs := make(map[string]*PackageStats)
 
-	// Collect all packages
 	allPackages := make(map[string]bool)
 	for _, osReport := range reports {
 		for pkg := range osReport.Report.Tests.ByPackage {
@@ -196,48 +203,31 @@ func getPackageDifferences(reports []OSReport) map[string]*PackageStats {
 		}
 	}
 
-	// Find packages with differences
 	for pkg := range allPackages {
-		var totalCounts []int
-		var failCounts []int
-
-		for _, osReport := range reports {
-			if stats, ok := osReport.Report.Tests.ByPackage[pkg]; ok {
-				totalCounts = append(totalCounts, stats.Total)
-				failCounts = append(failCounts, stats.Failed)
-			} else {
-				totalCounts = append(totalCounts, 0)
-				failCounts = append(failCounts, 0)
-			}
-		}
-
-		// Check if there are differences
-		hasDiff := false
-		if len(totalCounts) > 0 {
-			first := totalCounts[0]
-			for _, count := range totalCounts {
-				if count != first {
-					hasDiff = true
-					break
-				}
-			}
-		}
-
-		// Check if any platform has failures
-		hasFailures := false
-		for _, count := range failCounts {
-			if count > 0 {
-				hasFailures = true
-				break
-			}
-		}
-
-		if hasDiff || hasFailures {
+		if packageDiffers(reports, pkg) {
 			diffs[pkg] = &PackageStats{}
 		}
 	}
-
 	return diffs
+}
+
+// packageDiffers reports whether the package has another number of tests on
+// some platform (a platform without it counts 0), or failures on any platform.
+func packageDiffers(reports []OSReport, pkg string) bool {
+	var first int
+	for i, osReport := range reports {
+		total, failed := 0, 0
+		if stats, ok := osReport.Report.Tests.ByPackage[pkg]; ok {
+			total, failed = stats.Total, stats.Failed
+		}
+		if failed > 0 || (i > 0 && total != first) {
+			return true
+		}
+		if i == 0 {
+			first = total
+		}
+	}
+	return false
 }
 
 // renderMergedHTML generates an HTML report with tabs for multiple OS reports

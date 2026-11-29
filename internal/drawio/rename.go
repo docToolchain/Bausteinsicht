@@ -26,11 +26,19 @@ func (p *Page) renameElement(oldID, newID string) int {
 	if root == nil {
 		return 0
 	}
-	scope := strings.TrimPrefix(p.ID(), "view-") + "--"
 	ids := map[string]string{} // old cell ID → new cell ID
-	renamed := 0
+	renamed := renameElementCells(root, oldID, newID, strings.TrimPrefix(p.ID(), "view-")+"--", ids)
+	followSubCells(root, ids)
+	renameConnectorCells(root, ids)
+	applyCellIDs(root, ids)
+	return renamed
+}
 
-	// The element cells: carry the new bausteinsicht_id and the new scoped ID.
+// renameElementCells gives the element cells that carry oldID (or an ID below
+// it) the new bausteinsicht_id, records their new scoped cell IDs in ids, and
+// returns how many it renamed.
+func renameElementCells(root *etree.Element, oldID, newID, scope string, ids map[string]string) int {
+	renamed := 0
 	for _, obj := range root.SelectElements("object") {
 		b := obj.SelectAttrValue("bausteinsicht_id", "")
 		if b != oldID && !strings.HasPrefix(b, oldID+".") {
@@ -43,9 +51,13 @@ func (p *Page) renameElement(oldID, newID string) int {
 			ids[cell] = scope + nb
 		}
 	}
+	return renamed
+}
 
-	// Sub-cells and icons hang on a renamed cell (parent) and carry its ID in
-	// their own; follow the parent links until nothing new is found.
+// followSubCells gives the sub-cells and icons that hang on a renamed cell
+// (parent) their new IDs, which carry the ID of the parent; it follows the
+// parent links until nothing new is found.
+func followSubCells(root *etree.Element, ids map[string]string) {
 	for changed := true; changed; {
 		changed = false
 		for _, el := range cellsOf(root) {
@@ -58,7 +70,11 @@ func (p *Page) renameElement(oldID, newID string) int {
 			changed = true
 		}
 	}
+}
 
+// renameConnectorCells gives the connectors at renamed cells their new IDs
+// (rel-<from>-<to>-<index>).
+func renameConnectorCells(root *etree.Element, ids map[string]string) {
 	for _, el := range cellsOf(root) {
 		id := el.SelectAttrValue("id", "")
 		src, tgt := el.SelectAttrValue("source", ""), el.SelectAttrValue("target", "")
@@ -68,29 +84,33 @@ func (p *Page) renameElement(oldID, newID string) int {
 			}
 		}
 	}
+}
 
+// applyCellIDs writes the new IDs and the links (parent, source, target) of
+// every cell.
+func applyCellIDs(root *etree.Element, ids map[string]string) {
 	for _, el := range cellsOf(root) {
 		if id := el.SelectAttrValue("id", ""); ids[id] != "" {
 			el.CreateAttr("id", ids[id])
 		}
-		for _, attr := range []string{"parent", "source", "target"} {
-			if v := el.SelectAttrValue(attr, ""); ids[v] != "" {
-				el.CreateAttr(attr, ids[v])
-			}
-		}
+		remapLinks(el, ids)
 	}
 	// A cell wrapped in an <object> has no ID of its own; its links move with
 	// the cells above.
 	for _, obj := range root.SelectElements("object") {
 		for _, cell := range obj.SelectElements("mxCell") {
-			for _, attr := range []string{"parent", "source", "target"} {
-				if v := cell.SelectAttrValue(attr, ""); ids[v] != "" {
-					cell.CreateAttr(attr, ids[v])
-				}
-			}
+			remapLinks(cell, ids)
 		}
 	}
-	return renamed
+}
+
+// remapLinks points the parent, source and target of a cell at the new IDs.
+func remapLinks(el *etree.Element, ids map[string]string) {
+	for _, attr := range []string{"parent", "source", "target"} {
+		if v := el.SelectAttrValue(attr, ""); ids[v] != "" {
+			el.CreateAttr(attr, ids[v])
+		}
+	}
 }
 
 // cellsOf returns the <object> and <mxCell> children of a page's root.

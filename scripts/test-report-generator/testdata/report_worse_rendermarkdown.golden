@@ -1,0 +1,63 @@
+## 📊 Test Report
+
+### Summary Metrics
+
+|  |  |
+|---|---|
+| **Total Tests** | 4 |
+| **Pass Rate** | 50.0% (2 ✅ / 1 ❌) |
+| **Skipped** | 1 ⏭️ |
+| **Duration** | 5.25s ⏱️ |
+| **Overall Coverage** | 76.7% 📦 |
+
+### Changes from Previous Run
+
+- ⚠️ Pass Rate: **-3.5%** (declined)
+- 📉 Coverage: **-1.0%** (declined)
+- ✨ Performance: **12.0% faster**
+- 🆕 New Failures: **2**
+- ✅ Resolved Failures: **1**
+
+### Test Results by Package
+
+| Package | Tests | ✅ Passed | ❌ Failed | ⏭️ Skipped | Pass Rate |
+|---------|-------|---------|---------|----------|----------|
+| `p/a` | 2 | 1 | 1 | 0 | ⚠️ 50.0% |
+| `p/b` | 2 | 1 | 0 | 1 | ⚠️ 50.0% |
+
+### Test Results by Type
+
+| Type | Tests | ✅ Passed | ❌ Failed | ⏭️ Skipped | Pass Rate |
+|------|-------|---------|---------|----------|----------|
+| **unit** | 1 | 1 | 0 | 0 | 100.0% |
+| **integration** | 2 | 1 | 0 | 1 | 50.0% |
+| **regression** | 1 | 0 | 1 | 0 | 0.0% |
+
+### Coverage by Package
+
+| Package | Coverage | Statements |
+|---------|----------|-------------|
+| `example.com/m/good` | 95.0% | 19/20 |
+| `example.com/m/pkg` | ⚠️ 40.0% | 4/10 |
+
+### ⚠️ Low Coverage Packages (<80%)
+
+- `example.com/m/pkg`: **40.0%** coverage (4/10 statements)
+
+### 🐢 Slowest Tests (Top 10)
+
+1. `p/b::TestIntegrationDB` — **3.250s**
+2. `p/a::TestStaleState` — **1.500s**
+3. `p/a::TestOne` — **0.500s**
+4. `p/b::TestIntegrationDB` — **3.250s**
+5. `p/a::TestStaleState` — **1.500s**
+
+### 🔄 Regression Test Status
+
+| Metric | Count |
+|--------|-------|
+| Total | 1 |
+| ✅ Passed | 0 (0.0%) |
+| ❌ Failed | 1 |
+| ⏭️ Skipped | 0 |
+

@@ -66,23 +66,19 @@ func runAddFromPattern(cmd *cobra.Command, args []string) error {
 	}
 	defer unlock()
 
-	// Check if pattern exists
 	pattern, exists := m.Specification.Patterns[patternID]
 	if !exists {
 		return exitWithCode(fmt.Errorf("pattern %q not found in specification", patternID), 2)
 	}
 
-	// Check for conflicts
 	conflicts, err := model.CheckPatternConflicts(m, pattern, baseID)
 	if err != nil {
 		return exitWithCode(err, 2)
 	}
-
 	if len(conflicts) > 0 {
 		return exitWithCode(fmt.Errorf("conflict: elements already exist: %v (use a different --id)", conflicts), 2)
 	}
 
-	// Expand the pattern
 	elements, relationships, err := model.ExpandPattern(pattern, baseID, title)
 	if err != nil {
 		return exitWithCode(err, 2)
@@ -107,25 +103,16 @@ func runAddFromPattern(cmd *cobra.Command, args []string) error {
 	for i, elem := range elements {
 		m.Model[topIDs[i]] = elem
 	}
-
-	// Add relationships (From and To are already expanded by ExpandPattern)
+	// From and To of the relationships are already expanded by ExpandPattern.
 	m.Relationships = append(m.Relationships, relationships...)
 
 	// Refuse a pattern that would leave the model invalid (an unknown kind, a
 	// relationship to an element that does not exist, an ID that breaks the rules),
 	// like "add element" and "add relationship" do; nothing is saved (#703).
-	introduced := 0
-	for _, e := range model.Validate(m) {
-		if !known[e.Path+"|"+e.Message] {
-			introduced++
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: [%s] %s\n", e.Path, e.Message)
-		}
-	}
-	if introduced > 0 {
+	if introduced := reportIntroducedErrors(cmd, m, known); introduced > 0 {
 		return exitWithCode(fmt.Errorf("the pattern %q would make the model invalid (%d new error(s)); nothing was saved", patternID, introduced), 1)
 	}
 
-	// Save the updated model
 	if err := model.Save(modelPath, m); err != nil {
 		return exitWithCode(fmt.Errorf("saving model: %w", err), 2)
 	}
@@ -140,8 +127,20 @@ func runAddFromPattern(cmd *cobra.Command, args []string) error {
 	for i, id := range relIDs {
 		_, _ = fmt.Fprintf(out, "   + %-20s %s → %s  \"%s\"\n", id, relationships[i].From, relationships[i].To, relationships[i].Label)
 	}
-
 	return nil
+}
+
+// reportIntroducedErrors prints the validation errors that the model did not
+// have before (known) and returns how many there are.
+func reportIntroducedErrors(cmd *cobra.Command, m *model.BausteinsichtModel, known map[string]bool) int {
+	introduced := 0
+	for _, e := range model.Validate(m) {
+		if !known[e.Path+"|"+e.Message] {
+			introduced++
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "ERROR: [%s] %s\n", e.Path, e.Message)
+		}
+	}
+	return introduced
 }
 
 // printPatternElement prints an element created from a pattern and, indented by

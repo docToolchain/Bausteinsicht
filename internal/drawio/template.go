@@ -61,18 +61,9 @@ func LoadTemplateFromBytes(data []byte) (*TemplateSet, error) {
 	if root == nil || root.Tag != "mxfile" {
 		return nil, fmt.Errorf("LoadTemplateFromBytes: not a valid draw.io template (missing <mxfile> root element)")
 	}
-
-	// Read template version from <mxfile> root. Missing → version 1 (backward compat).
-	version := 1
-	if vStr := root.SelectAttrValue("bausteinsicht_template_version", ""); vStr != "" {
-		v, err := strconv.Atoi(vStr)
-		if err != nil {
-			return nil, fmt.Errorf("LoadTemplateFromBytes: invalid template version %q: %w", vStr, err)
-		}
-		version = v
-	}
-	if version > CurrentTemplateVersion {
-		return nil, fmt.Errorf("LoadTemplateFromBytes: template version %d not supported (max: %d)", version, CurrentTemplateVersion)
+	version, err := templateVersion(root)
+	if err != nil {
+		return nil, err
 	}
 
 	ts := &TemplateSet{
@@ -80,18 +71,47 @@ func LoadTemplateFromBytes(data []byte) (*TemplateSet, error) {
 		elements:   make(map[string]TemplateStyle),
 		boundaries: make(map[string]TemplateStyle),
 	}
+	templateIDs, groupToKind := ts.readTemplateObjects(tree)
+	ts.readSubCells(tree, templateIDs, groupToKind)
 
-	// Build maps for looking up child cells.
-	templateIDs := make(map[string]string) // template object id → kind
-	groupToKind := make(map[string]string) // group cell id → kind (when template is inside a group)
+	// Find relationship connector: bare <mxCell bausteinsicht_template="relationship">.
+	for _, cell := range tree.FindElements("//mxCell[@bausteinsicht_template='relationship']") {
+		ts.connector = cell.SelectAttrValue("style", "")
+	}
 
-	// Find all <object> elements with bausteinsicht_template attribute.
+	return ts, nil
+}
+
+// templateVersion reads the template version from the <mxfile> root. Missing → 1
+// (backward compat); a version that is not a number or newer than this program
+// knows is an error.
+func templateVersion(root *etree.Element) (int, error) {
+	version := 1
+	if vStr := root.SelectAttrValue("bausteinsicht_template_version", ""); vStr != "" {
+		v, err := strconv.Atoi(vStr)
+		if err != nil {
+			return 0, fmt.Errorf("LoadTemplateFromBytes: invalid template version %q: %w", vStr, err)
+		}
+		version = v
+	}
+	if version > CurrentTemplateVersion {
+		return 0, fmt.Errorf("LoadTemplateFromBytes: template version %d not supported (max: %d)", version, CurrentTemplateVersion)
+	}
+	return version, nil
+}
+
+// readTemplateObjects reads the template <object> elements (those with a
+// bausteinsicht_template attribute): their style and size go into ts, and it
+// returns the maps that find the sub-cells of a template: object ID → kind and
+// group cell ID → kind (when the template sits inside a group).
+func (ts *TemplateSet) readTemplateObjects(tree *etree.Document) (templateIDs, groupToKind map[string]string) {
+	templateIDs = make(map[string]string)
+	groupToKind = make(map[string]string)
 	for _, obj := range tree.FindElements("//object[@bausteinsicht_template]") {
 		kind := obj.SelectAttrValue("bausteinsicht_template", "")
 		if kind == "" {
 			continue
 		}
-
 		cell := obj.FindElement("mxCell")
 		if cell == nil {
 			continue
@@ -100,8 +120,7 @@ func LoadTemplateFromBytes(data []byte) (*TemplateSet, error) {
 		style := cell.SelectAttrValue("style", "")
 		width, height := parseGeometry(cell)
 
-		objID := obj.SelectAttrValue("id", "")
-		if objID != "" {
+		if objID := obj.SelectAttrValue("id", ""); objID != "" {
 			templateIDs[objID] = kind
 		}
 
@@ -114,10 +133,13 @@ func LoadTemplateFromBytes(data []byte) (*TemplateSet, error) {
 
 		ts.categorize(kind, TemplateStyle{Style: style, Width: width, Height: height})
 	}
+	return templateIDs, groupToKind
+}
 
-	// Parse child mxCells that are sub-cells of template elements.
-	// Sub-cells may be children of the template object ID directly,
-	// or children of a group cell that contains the template object.
+// readSubCells parses the child mxCells that are sub-cells of template elements.
+// Sub-cells may be children of the template object ID directly, or children of
+// a group cell that contains the template object.
+func (ts *TemplateSet) readSubCells(tree *etree.Document, templateIDs, groupToKind map[string]string) {
 	for _, cell := range tree.FindElements("//mxCell[@parent]") {
 		parentID := cell.SelectAttrValue("parent", "")
 		kind, ok := templateIDs[parentID]
@@ -127,48 +149,42 @@ func LoadTemplateFromBytes(data []byte) (*TemplateSet, error) {
 		if !ok {
 			continue
 		}
-		cellID := cell.SelectAttrValue("id", "")
-		if cellID == "" {
+		if cell.SelectAttrValue("id", "") == "" {
 			continue
 		}
 		sub := parseSubCellStyle(cell)
 		if sub == nil {
 			continue
 		}
-
-		// Determine role from cell ID suffix or value heuristic.
-		role := ""
-		switch {
-		case strings.HasSuffix(cellID, "-title"):
-			role = "title"
-		case strings.HasSuffix(cellID, "-tech"):
-			role = "tech"
-		case strings.HasSuffix(cellID, "-desc"):
-			role = "desc"
-		default:
-			// Fallback: detect role by value attribute when ID doesn't follow convention
-			// (e.g., draw.io-generated IDs from manual template editing).
-			val := strings.TrimSpace(cell.SelectAttrValue("value", ""))
-			switch {
-			case strings.EqualFold(val, "title") || strings.HasSuffix(val, " Name"):
-				role = "title"
-			case strings.EqualFold(val, "[technology]"):
-				role = "tech"
-			case strings.EqualFold(val, "description"):
-				role = "desc"
-			}
-		}
-		if role != "" {
+		if role := subCellRole(cell); role != "" {
 			ts.setSubCell(kind, role, sub)
 		}
 	}
+}
 
-	// Find relationship connector: bare <mxCell bausteinsicht_template="relationship">.
-	for _, cell := range tree.FindElements("//mxCell[@bausteinsicht_template='relationship']") {
-		ts.connector = cell.SelectAttrValue("style", "")
+// subCellRole tells which text a template sub-cell is for, by its ID suffix or,
+// when the ID does not follow the convention (draw.io-generated IDs from manual
+// template editing), by its value.
+func subCellRole(cell *etree.Element) string {
+	cellID := cell.SelectAttrValue("id", "")
+	switch {
+	case strings.HasSuffix(cellID, "-title"):
+		return "title"
+	case strings.HasSuffix(cellID, "-tech"):
+		return "tech"
+	case strings.HasSuffix(cellID, "-desc"):
+		return "desc"
 	}
-
-	return ts, nil
+	val := strings.TrimSpace(cell.SelectAttrValue("value", ""))
+	switch {
+	case strings.EqualFold(val, "title") || strings.HasSuffix(val, " Name"):
+		return "title"
+	case strings.EqualFold(val, "[technology]"):
+		return "tech"
+	case strings.EqualFold(val, "description"):
+		return "desc"
+	}
+	return ""
 }
 
 // GetStyle returns the TemplateStyle for a given element kind.

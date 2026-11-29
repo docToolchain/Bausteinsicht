@@ -109,3 +109,24 @@ func TestLayoutLaysOutEveryPage(t *testing.T) {
 		t.Errorf("unknown view: exit %d\n%s", code, out)
 	}
 }
+
+// TestLayoutViewTakesTheViewKey covers #823: `layout --view` takes the key of a
+// view, as export and export-diagram do, not the ID of the draw.io page.
+func TestLayoutViewTakesTheViewKey(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	runCLI(t, bin, dir, "init")
+	runCLI(t, bin, dir, "sync")
+
+	for _, view := range []string{"context", "view-context"} {
+		out := runCLI(t, bin, dir, "layout", "--view", view)
+		if !strings.Contains(out, "1 page(s)") {
+			t.Errorf("layout --view %s must lay out exactly the page of that view:\n%s", view, out)
+		}
+	}
+
+	out, code := runCLIAllowFail(t, bin, dir, "layout", "--view", "nope")
+	if code != 1 || !strings.Contains(out, `view "nope" not found`) || !strings.Contains(out, "context") {
+		t.Errorf("an unknown view exits with 1 and names the views (code %d):\n%s", code, out)
+	}
+}

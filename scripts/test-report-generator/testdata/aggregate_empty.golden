@@ -1,0 +1,10 @@
+{
+  "total": 0,
+  "passed": 0,
+  "failed": 0,
+  "skipped": 0,
+  "pass_rate": 0,
+  "total_time_seconds": 0,
+  "by_package": {},
+  "by_type": {}
+}

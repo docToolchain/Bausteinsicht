@@ -153,46 +153,26 @@ func runExportDiagram(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
 	}
 
-	// Read outputFormat early: needed by both the structurizr block below and
+	// Read outputFormat early: needed by both the structurizr export and
 	// the generic plantuml/mermaid/dot/d2/html paths further down.
 	outputFormat, _ := cmd.Flags().GetString("format")
 
 	// Structurizr DSL export: outputs the whole workspace in one file.
 	if diagramFormat == "structurizr" {
-		// Structurizr exports the entire workspace, not individual views
-		if viewKey != "" {
-			return exitWithCode(fmt.Errorf("--view is not supported with structurizr format (exports entire workspace)"), 1)
-		}
-		dsl := dslexport.Export(m)
-		if outputFormat == "json" {
-			return emitExportItems(cmd, "structurizr", outputDir, []exportItem{{viewKey: "workspace", filename: "workspace.dsl", content: dsl}})
-		}
-		if outputDir == "" {
-			_, _ = fmt.Fprint(cmd.OutOrStdout(), dsl)
-			return nil
-		}
-		absPath, writeErr := writeExportFile(filepath.Join(outputDir, "workspace.dsl"), []byte(dsl))
-		if writeErr != nil {
-			return exitWithCode(writeErr, 2)
-		}
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exported: %s\n", absPath)
-		return nil
+		return exportStructurizrDSL(cmd, m, viewKey, outputFormat, outputDir)
 	}
 
 	if viewKey == "" {
 		noteNoViews(cmd, m)
 	}
 
-	// Determine which views to export.
-	views := make(map[string]model.View)
+	views := m.Views
 	if viewKey != "" {
 		v, ok := m.Views[viewKey]
 		if !ok {
 			return exitWithCode(fmt.Errorf("view %q not found", viewKey), 1)
 		}
-		views[viewKey] = v
-	} else {
-		views = m.Views
+		views = map[string]model.View{viewKey: v}
 	}
 
 	// Warn once per view up front, regardless of which format/output branch
@@ -212,6 +192,12 @@ func runExportDiagram(cmd *cobra.Command, _ []string) error {
 		return handleNewFormats(cmd, m, views, diagramFormat, outputFormat, outputDir)
 	}
 
+	return exportViewsAsText(cmd, m, views, diagramFormat, outputFormat, outputDir)
+}
+
+// exportViewsAsText exports the views as PlantUML or Mermaid text: to stdout or
+// into files, or as JSON with --format json.
+func exportViewsAsText(cmd *cobra.Command, m *model.BausteinsichtModel, views map[string]model.View, diagramFormat, outputFormat, outputDir string) error {
 	var f diagram.Format
 	var ext string
 	switch diagramFormat {
@@ -225,39 +211,54 @@ func runExportDiagram(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("unknown diagram format %q: valid values are \"plantuml\", \"mermaid\", \"dot\", \"d2\", \"html\", or \"structurizr\"", diagramFormat), 2)
 	}
 
-	// When --format json, output structured JSON. (#241, #631)
-	// With --output: write files and report absolute "path"; without: report "source".
-	if outputFormat == "json" {
-		keys := sortedKeys(views)
-		items := make([]exportItem, 0, len(keys))
-		for _, key := range keys {
-			result, fmtErr := diagram.FormatView(m, key, f)
-			if fmtErr != nil {
-				return exitWithCode(fmtErr, 1)
-			}
-			items = append(items, exportItem{viewKey: key, filename: export.SafeViewKey(key) + "." + ext, content: result})
-		}
-		return emitExportItems(cmd, diagramFormat, outputDir, items)
-	}
-
-	for _, key := range sortedKeys(views) {
+	keys := sortedKeys(views)
+	items := make([]exportItem, 0, len(keys))
+	for _, key := range keys {
 		result, fmtErr := diagram.FormatView(m, key, f)
 		if fmtErr != nil {
 			return exitWithCode(fmtErr, 1)
 		}
-
-		if outputDir == "" {
-			_, _ = fmt.Fprint(cmd.OutOrStdout(), result)
-			continue
-		}
-
-		absPath, writeErr := writeExportFile(filepath.Join(outputDir, export.SafeViewKey(key)+"."+ext), []byte(result))
-		if writeErr != nil {
-			return exitWithCode(writeErr, 2)
-		}
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exported: %s\n", absPath)
+		items = append(items, exportItem{viewKey: key, filename: export.SafeViewKey(key) + "." + ext, content: result})
 	}
 
+	// When --format json, output structured JSON. (#241, #631)
+	// With --output: write files and report absolute "path"; without: report "source".
+	if outputFormat == "json" {
+		return emitExportItems(cmd, diagramFormat, outputDir, items)
+	}
+	for _, item := range items {
+		if err := printOrWriteExport(cmd, outputDir, item.filename, item.content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// exportStructurizrDSL exports the whole workspace as Structurizr DSL (not
+// individual views).
+func exportStructurizrDSL(cmd *cobra.Command, m *model.BausteinsichtModel, viewKey, outputFormat, outputDir string) error {
+	if viewKey != "" {
+		return exitWithCode(fmt.Errorf("--view is not supported with structurizr format (exports entire workspace)"), 1)
+	}
+	dsl := dslexport.Export(m)
+	if outputFormat == "json" {
+		return emitExportItems(cmd, "structurizr", outputDir, []exportItem{{viewKey: "workspace", filename: "workspace.dsl", content: dsl}})
+	}
+	return printOrWriteExport(cmd, outputDir, "workspace.dsl", dsl)
+}
+
+// printOrWriteExport prints the text to stdout, or, with an output directory,
+// writes it to a file there and reports the absolute path on stderr.
+func printOrWriteExport(cmd *cobra.Command, outputDir, filename, content string) error {
+	if outputDir == "" {
+		_, _ = fmt.Fprint(cmd.OutOrStdout(), content)
+		return nil
+	}
+	absPath, writeErr := writeExportFile(filepath.Join(outputDir, filename), []byte(content))
+	if writeErr != nil {
+		return exitWithCode(writeErr, 2)
+	}
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exported: %s\n", absPath)
 	return nil
 }
 
