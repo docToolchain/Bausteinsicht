@@ -141,8 +141,8 @@ func (r *Report) ToMarkdown() string {
 
 	// Summary
 	out += "### Summary\n"
-	out += fmt.Sprintf("| Metric | Value |\n")
-	out += fmt.Sprintf("|--------|-------|\n")
+	out += "| Metric | Value |\n"
+	out += "|--------|-------|\n"
 	out += fmt.Sprintf("| Total Tests | %d |\n", r.Tests.Total)
 	out += fmt.Sprintf("| ✅ Passed | %d (%.1f%%) |\n", r.Tests.Passed, r.Tests.PassRate)
 	out += fmt.Sprintf("| ❌ Failed | %d |\n", r.Tests.Failed)
@@ -150,21 +150,32 @@ func (r *Report) ToMarkdown() string {
 	out += fmt.Sprintf("| ⏱️ Duration | %.2fs |\n", r.Tests.TotalTime)
 	out += fmt.Sprintf("| 📦 Coverage | %.1f%% |\n\n", calculateOverallCoverage(r.Coverage))
 
-	// Deltas if available
-	if r.Delta != nil {
-		out += "### Changes from Previous Run\n"
-		out += fmt.Sprintf("- Pass Rate: %+.1f%%\n", r.Delta.PassRateChange)
-		out += fmt.Sprintf("- Coverage: %+.1f%%\n", r.Delta.CoverageChange)
-		if r.Delta.PerformanceChange >= 0 {
-			out += fmt.Sprintf("- Performance: %+.1f%% slower ⚠️\n", r.Delta.PerformanceChange)
-		} else {
-			out += fmt.Sprintf("- Performance: %.1f%% faster ✨\n", -r.Delta.PerformanceChange)
-		}
-		out += fmt.Sprintf("- New Failures: %d\n\n", r.Delta.NewFailures)
-	}
+	out += r.deltaMarkdown()
+	out += r.packagesMarkdown()
+	out += r.typesMarkdown()
+	out += r.lowCoverageMarkdown()
+	out += r.slowestMarkdown()
+	return out
+}
 
-	// By Package
-	out += "### By Package\n"
+// deltaMarkdown is the section about the changes from the previous run.
+func (r *Report) deltaMarkdown() string {
+	if r.Delta == nil {
+		return ""
+	}
+	out := "### Changes from Previous Run\n"
+	out += fmt.Sprintf("- Pass Rate: %+.1f%%\n", r.Delta.PassRateChange)
+	out += fmt.Sprintf("- Coverage: %+.1f%%\n", r.Delta.CoverageChange)
+	if r.Delta.PerformanceChange >= 0 {
+		out += fmt.Sprintf("- Performance: %+.1f%% slower ⚠️\n", r.Delta.PerformanceChange)
+	} else {
+		out += fmt.Sprintf("- Performance: %.1f%% faster ✨\n", -r.Delta.PerformanceChange)
+	}
+	return out + fmt.Sprintf("- New Failures: %d\n\n", r.Delta.NewFailures)
+}
+
+func (r *Report) packagesMarkdown() string {
+	out := "### By Package\n"
 	out += "| Package | Tests | Passed | Failed | Skip | Pass Rate |\n"
 	out += "|---------|-------|--------|--------|------|----------|\n"
 	for _, pkg := range sortedPackages(r.Tests.ByPackage) {
@@ -172,47 +183,51 @@ func (r *Report) ToMarkdown() string {
 		out += fmt.Sprintf("| `%s` | %d | %d | %d | %d | %.1f%% |\n",
 			pkg, stats.Total, stats.Passed, stats.Failed, stats.Skipped, stats.PassRate)
 	}
-	out += "\n"
+	return out + "\n"
+}
 
-	// By Test Type
-	if len(r.Tests.ByType) > 0 {
-		out += "### By Test Type\n"
-		out += "| Type | Tests | Passed | Failed | Skip | Pass Rate |\n"
-		out += "|------|-------|--------|--------|------|----------|\n"
-		for _, testType := range []string{"unit", "integration", "regression"} {
-			if stats, ok := r.Tests.ByType[testType]; ok {
-				out += fmt.Sprintf("| %s | %d | %d | %d | %d | %.1f%% |\n",
-					testType, stats.Total, stats.Passed, stats.Failed, stats.Skipped, stats.PassRate)
-			}
-		}
-		out += "\n"
+func (r *Report) typesMarkdown() string {
+	if len(r.Tests.ByType) == 0 {
+		return ""
 	}
-
-	// Low Coverage Packages
-	if len(r.LowCoverageList) > 0 {
-		out += "### ⚠️ Low Coverage Packages (<80%)\n"
-		for _, pkg := range r.LowCoverageList {
-			if info, ok := r.Coverage[pkg]; ok {
-				out += fmt.Sprintf("- `%s`: %.1f%% (%d/%d statements)\n",
-					pkg, info.Coverage, info.StmtCovered, info.StmtTotal)
-			}
+	out := "### By Test Type\n"
+	out += "| Type | Tests | Passed | Failed | Skip | Pass Rate |\n"
+	out += "|------|-------|--------|--------|------|----------|\n"
+	for _, testType := range []string{"unit", "integration", "regression"} {
+		if stats, ok := r.Tests.ByType[testType]; ok {
+			out += fmt.Sprintf("| %s | %d | %d | %d | %d | %.1f%% |\n",
+				testType, stats.Total, stats.Passed, stats.Failed, stats.Skipped, stats.PassRate)
 		}
-		out += "\n"
 	}
+	return out + "\n"
+}
 
-	// Slowest Tests
-	if len(r.SlowestTests) > 0 {
-		out += "### 🐢 Slowest Tests (Top 5)\n"
-		for i, test := range r.SlowestTests {
-			if i >= 5 {
-				break
-			}
-			out += fmt.Sprintf("%d. `%s::%s` — %.2fs\n", i+1, test.Package, test.Test, test.Elapsed)
+func (r *Report) lowCoverageMarkdown() string {
+	if len(r.LowCoverageList) == 0 {
+		return ""
+	}
+	out := "### ⚠️ Low Coverage Packages (<80%)\n"
+	for _, pkg := range r.LowCoverageList {
+		if info, ok := r.Coverage[pkg]; ok {
+			out += fmt.Sprintf("- `%s`: %.1f%% (%d/%d statements)\n",
+				pkg, info.Coverage, info.StmtCovered, info.StmtTotal)
 		}
-		out += "\n"
 	}
+	return out + "\n"
+}
 
-	return out
+func (r *Report) slowestMarkdown() string {
+	if len(r.SlowestTests) == 0 {
+		return ""
+	}
+	out := "### 🐢 Slowest Tests (Top 5)\n"
+	for i, test := range r.SlowestTests {
+		if i >= 5 {
+			break
+		}
+		out += fmt.Sprintf("%d. `%s::%s` — %.2fs\n", i+1, test.Package, test.Test, test.Elapsed)
+	}
+	return out + "\n"
 }
 
 // ToHTML converts the report to an interactive HTML dashboard

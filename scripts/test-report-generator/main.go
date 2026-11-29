@@ -115,33 +115,7 @@ func parseTestJSON(r io.Reader) ([]TestResult, error) {
 		if event.Test == "" {
 			continue
 		}
-
-		key := event.Package + "::" + event.Test
-
-		switch event.Action {
-		case "run":
-			tests[key] = &TestResult{
-				Package: event.Package,
-				Test:    event.Test,
-				Result:  "",
-			}
-		case "pass":
-			if test, exists := tests[key]; exists {
-				test.Result = "PASS"
-				test.Elapsed = event.Elapsed
-			}
-		case "fail":
-			if test, exists := tests[key]; exists {
-				test.Result = "FAIL"
-				test.Elapsed = event.Elapsed
-				test.Output = event.Output
-			}
-		case "skip":
-			if test, exists := tests[key]; exists {
-				test.Result = "SKIP"
-				test.Elapsed = event.Elapsed
-			}
-		}
+		applyTestEvent(tests, event)
 	}
 
 	// Collect all tests with results
@@ -152,6 +126,26 @@ func parseTestJSON(r io.Reader) ([]TestResult, error) {
 	}
 
 	return results, nil
+}
+
+// applyTestEvent records a "run", "pass", "fail" or "skip" event of a test;
+// the result of a test that was never started is ignored.
+func applyTestEvent(tests map[string]*TestResult, event TestEvent) {
+	key := event.Package + "::" + event.Test
+	if event.Action == "run" {
+		tests[key] = &TestResult{Package: event.Package, Test: event.Test}
+		return
+	}
+	result := map[string]string{"pass": "PASS", "fail": "FAIL", "skip": "SKIP"}[event.Action]
+	test, exists := tests[key]
+	if result == "" || !exists {
+		return
+	}
+	test.Result = result
+	test.Elapsed = event.Elapsed
+	if event.Action == "fail" {
+		test.Output = event.Output
+	}
 }
 
 // TestEvent represents a single line from go test -json output
@@ -241,65 +235,57 @@ func aggregateTests(tests []TestResult) TestStats {
 	}
 
 	for _, t := range tests {
-		// Count totals
 		stats.Total++
-		if t.Result == "PASS" {
-			stats.Passed++
-		} else if t.Result == "FAIL" {
-			stats.Failed++
-		} else if t.Result == "SKIP" {
-			stats.Skipped++
-		}
 		stats.TotalTime += t.Elapsed
+		countResult(t.Result, &stats.Passed, &stats.Failed, &stats.Skipped)
 
-		// By package
 		if stats.ByPackage[t.Package] == nil {
 			stats.ByPackage[t.Package] = &PackageStats{}
 		}
 		pkg := stats.ByPackage[t.Package]
 		pkg.Total++
 		pkg.Package = t.Package
-		if t.Result == "PASS" {
-			pkg.Passed++
-		} else if t.Result == "FAIL" {
-			pkg.Failed++
-		} else if t.Result == "SKIP" {
-			pkg.Skipped++
-		}
 		pkg.TotalTime += t.Elapsed
+		countResult(t.Result, &pkg.Passed, &pkg.Failed, &pkg.Skipped)
 
-		// By type
 		testType := classifyTestType(t.Test)
 		if stats.ByType[testType] == nil {
 			stats.ByType[testType] = &TypeStats{Type: testType}
 		}
 		typ := stats.ByType[testType]
 		typ.Total++
-		if t.Result == "PASS" {
-			typ.Passed++
-		} else if t.Result == "FAIL" {
-			typ.Failed++
-		} else if t.Result == "SKIP" {
-			typ.Skipped++
-		}
+		countResult(t.Result, &typ.Passed, &typ.Failed, &typ.Skipped)
 	}
 
-	// Calculate pass rates
-	if stats.Total > 0 {
-		stats.PassRate = float64(stats.Passed) * 100 / float64(stats.Total)
-	}
+	stats.PassRate = passRate(stats.Passed, stats.Total)
 	for _, pkg := range stats.ByPackage {
-		if pkg.Total > 0 {
-			pkg.PassRate = float64(pkg.Passed) * 100 / float64(pkg.Total)
-		}
+		pkg.PassRate = passRate(pkg.Passed, pkg.Total)
 	}
 	for _, typ := range stats.ByType {
-		if typ.Total > 0 {
-			typ.PassRate = float64(typ.Passed) * 100 / float64(typ.Total)
-		}
+		typ.PassRate = passRate(typ.Passed, typ.Total)
 	}
 
 	return stats
+}
+
+// countResult adds one test result ("PASS", "FAIL" or "SKIP") to the matching counter.
+func countResult(result string, passed, failed, skipped *int) {
+	switch result {
+	case "PASS":
+		*passed++
+	case "FAIL":
+		*failed++
+	case "SKIP":
+		*skipped++
+	}
+}
+
+// passRate is the percentage of passed tests, 0 if there are none.
+func passRate(passed, total int) float64 {
+	if total == 0 {
+		return 0
+	}
+	return float64(passed) * 100 / float64(total)
 }
 
 func classifyTestType(testName string) string {
