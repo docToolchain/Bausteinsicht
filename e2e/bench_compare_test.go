@@ -76,6 +76,26 @@ func TestBenchCompareDecidesOnTheBenchstatOutput(t *testing.T) {
 		}
 	})
 
+	t.Run("a benchmark name with a comma is read as one field", func(t *testing.T) {
+		out, code := benchCompare(t, "quoted.csv")
+		if code != 1 || !strings.Contains(out, "Op/x,y-2") || !strings.Contains(out, "+37.85%") {
+			t.Errorf("exit code %d, want 1 with the benchmark and its change named:\n%s", code, out)
+		}
+	})
+
+	t.Run("allocations that grow from zero fail", func(t *testing.T) {
+		out, code := benchCompare(t, "zero.csv")
+		if code != 1 || !strings.Contains(out, "NoAlloc-2") || !strings.Contains(out, "allocs/op") {
+			t.Errorf("exit code %d, want 1 with the benchmark named (benchstat shows ? when the old value is 0):\n%s", code, out)
+		}
+	})
+
+	t.Run("zero allocations on both sides pass", func(t *testing.T) {
+		if out, code := benchCompare(t, "zerosame.csv"); code != 0 || strings.Contains(out, "::") {
+			t.Errorf("exit code %d, want 0 without annotations:\n%s", code, out)
+		}
+	})
+
 	t.Run("no comparison is an error", func(t *testing.T) {
 		out, code := benchCompare(t, "empty.csv")
 		if code != 2 {
