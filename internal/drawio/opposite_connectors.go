@@ -34,29 +34,8 @@ func (p *Page) SeparateOppositeConnectors() {
 	if root == nil {
 		return
 	}
-	type pair struct{ lo, hi string }
-	pairs := make(map[pair][]*etree.Element)
-	for _, c := range p.FindAllConnectors() {
-		src, tgt := c.SelectAttrValue("source", ""), c.SelectAttrValue("target", "")
-		if src == "" || tgt == "" || src == tgt {
-			continue
-		}
-		key := pair{src, tgt}
-		if tgt < src {
-			key = pair{tgt, src}
-		}
-		pairs[key] = append(pairs[key], c)
-	}
-	for key, conns := range pairs {
-		forward, backward := false, false
-		for _, c := range conns {
-			if c.SelectAttrValue("source", "") == key.lo {
-				forward = true
-			} else {
-				backward = true
-			}
-		}
-		if !forward || !backward {
+	for key, conns := range connectorPairs(p) {
+		if !hasBothDirections(conns, key.lo) {
 			continue
 		}
 		lo, okLo := cellCentre(root, key.lo)
@@ -81,6 +60,40 @@ func (p *Page) SeparateOppositeConnectors() {
 			addWaypoint(c, (lo[0]+hi[0])/2+side*oppositeOffset*nx, (lo[1]+hi[1])/2+side*oppositeOffset*ny)
 		}
 	}
+}
+
+// cellPair is two cells in a fixed order (lo < hi), whichever way a connector runs.
+type cellPair struct{ lo, hi string }
+
+// connectorPairs groups the connectors of a page by the pair of cells they
+// connect, ignoring connectors without two different ends.
+func connectorPairs(p *Page) map[cellPair][]*etree.Element {
+	pairs := make(map[cellPair][]*etree.Element)
+	for _, c := range p.FindAllConnectors() {
+		src, tgt := c.SelectAttrValue("source", ""), c.SelectAttrValue("target", "")
+		if src == "" || tgt == "" || src == tgt {
+			continue
+		}
+		key := cellPair{src, tgt}
+		if tgt < src {
+			key = cellPair{tgt, src}
+		}
+		pairs[key] = append(pairs[key], c)
+	}
+	return pairs
+}
+
+// hasBothDirections reports whether some connector runs from lo and another to it.
+func hasBothDirections(conns []*etree.Element, lo string) bool {
+	forward, backward := false, false
+	for _, c := range conns {
+		if c.SelectAttrValue("source", "") == lo {
+			forward = true
+		} else {
+			backward = true
+		}
+	}
+	return forward && backward
 }
 
 func hasWaypoints(conn *etree.Element) bool {

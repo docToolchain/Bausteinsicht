@@ -52,26 +52,7 @@ func (p *Page) FitElementText(obj *etree.Element) {
 
 	shift := 0.0
 	for _, c := range ordered {
-		geom := c.SelectElement("mxGeometry")
-		if geom == nil {
-			continue
-		}
-		y, h, w := geomNum(c, "y"), geomNum(c, "height"), geomNum(c, "width")
-		grows := strings.HasSuffix(c.SelectAttrValue("id", ""), "-title") || strings.HasSuffix(c.SelectAttrValue("id", ""), "-tech")
-		if grows {
-			style := c.SelectAttrValue("style", "")
-			if updated := setStyleFlags(style, "whiteSpace=wrap"); updated != style {
-				setAttr(c, "style", updated)
-			}
-			if need := neededTextHeight(CellText(c), c.SelectAttrValue("style", ""), w); need > h {
-				shift += need - h
-				h = need
-			}
-		}
-		if shift != 0 {
-			geom.CreateAttr("y", formatFloat(y+shift-(h-geomNum(c, "height"))))
-			geom.CreateAttr("height", formatFloat(h))
-		}
+		shift = fitTextCell(c, shift)
 	}
 	if shift == 0 {
 		return
@@ -80,6 +61,33 @@ func (p *Page) FitElementText(obj *etree.Element) {
 		ph, _ := strconv.ParseFloat(parent.SelectAttrValue("height", "0"), 64)
 		parent.CreateAttr("height", formatFloat(ph+shift))
 	}
+}
+
+// fitTextCell grows a title or technology cell to its wrapped text and moves
+// every cell by the shift of the cells above it; it returns the shift for the
+// cells below. The description cell keeps its size.
+func fitTextCell(c *etree.Element, shift float64) float64 {
+	geom := c.SelectElement("mxGeometry")
+	if geom == nil {
+		return shift
+	}
+	y, h, w := geomNum(c, "y"), geomNum(c, "height"), geomNum(c, "width")
+	id := c.SelectAttrValue("id", "")
+	if strings.HasSuffix(id, "-title") || strings.HasSuffix(id, "-tech") {
+		style := c.SelectAttrValue("style", "")
+		if updated := setStyleFlags(style, "whiteSpace=wrap"); updated != style {
+			setAttr(c, "style", updated)
+		}
+		if need := neededTextHeight(CellText(c), c.SelectAttrValue("style", ""), w); need > h {
+			shift += need - h
+			h = need
+		}
+	}
+	if shift != 0 {
+		geom.CreateAttr("y", formatFloat(y+shift-(h-geomNum(c, "height"))))
+		geom.CreateAttr("height", formatFloat(h))
+	}
+	return shift
 }
 
 func geomNum(cell *etree.Element, name string) float64 {
