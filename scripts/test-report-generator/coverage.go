@@ -159,27 +159,27 @@ func parseCoverageFileDetailed(path, sourceRoot string) (map[string]*CoverageInf
 		fc.Blocks = append(fc.Blocks, b.block)
 	}
 
-	// Read source lines for each file and embed in FileCoverage
+	finishCoverage(pkgCoverage, fileCoverage)
+	return pkgCoverage, &CoverageDetails{Files: fileCoverage, ModuleName: moduleName}, nil
+}
+
+// finishCoverage embeds the source lines of every file and calculates the
+// percentages of the packages (a package under 80% is a low coverage one) and files.
+func finishCoverage(pkgCoverage map[string]*CoverageInfo, fileCoverage map[string]*FileCoverage) {
 	for _, fc := range fileCoverage {
 		if sourceLines := readSourceLines(fc.LocalPath); sourceLines != nil {
 			fc.SourceLines = sourceLines
 		}
+		if fc.StmtTotal > 0 {
+			fc.Coverage = float64(fc.StmtCovered) * 100 / float64(fc.StmtTotal)
+		}
 	}
-
-	// Calculate percentages
 	for _, info := range pkgCoverage {
 		if info.StmtTotal > 0 {
 			info.Coverage = float64(info.StmtCovered) * 100 / float64(info.StmtTotal)
 			info.IsLowCoverage = info.Coverage < 80
 		}
 	}
-	for _, fc := range fileCoverage {
-		if fc.StmtTotal > 0 {
-			fc.Coverage = float64(fc.StmtCovered) * 100 / float64(fc.StmtTotal)
-		}
-	}
-
-	return pkgCoverage, &CoverageDetails{Files: fileCoverage, ModuleName: moduleName}, nil
 }
 
 // addBlock counts the statements of a block, and as covered if it was run.
