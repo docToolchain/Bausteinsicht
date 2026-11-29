@@ -44,15 +44,15 @@ func Normalize(metrics []NormalizedMetric, higherIsBetter bool) map[string]float
 		values[i] = m.Value
 	}
 
-	min := slices.Min(values)
-	max := slices.Max(values)
-	span := max - min
+	lowest := slices.Min(values)
+	highest := slices.Max(values)
+	span := highest - lowest
 
 	result := make(map[string]float64)
 	for _, m := range metrics {
 		normalized := 0.0
 		if span > 0 {
-			normalized = (m.Value - min) / span
+			normalized = (m.Value - lowest) / span
 		}
 		if !higherIsBetter {
 			normalized = 1 - normalized

@@ -33,8 +33,7 @@ func createMetadata(
 	viewID string,
 	view model.View,
 	cfg model.Config,
-	modelPath string,
-	timestamp string,
+	modelPath, timestamp string,
 ) bool {
 	cellID := metadataPrefix + viewID
 	label := buildMetadataLabel(view, cfg, modelPath, timestamp)
@@ -113,7 +112,7 @@ func createLegend(
 }
 
 // buildMetadataLabel returns an HTML label for the metadata box.
-func buildMetadataLabel(view model.View, cfg model.Config, modelPath string, timestamp string) string {
+func buildMetadataLabel(view model.View, cfg model.Config, modelPath, timestamp string) string {
 	var sb strings.Builder
 	sb.WriteString("<b>")
 	sb.WriteString(html.EscapeString(view.Title))

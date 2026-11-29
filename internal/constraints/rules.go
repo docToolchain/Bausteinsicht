@@ -203,16 +203,16 @@ func maxDepth(c model.Constraint, m *model.BausteinsichtModel) []Violation {
 	}}
 }
 
-// walkDepth collects the elements deeper than max, named by their full ID
+// walkDepth collects the elements deeper than limit, named by their full ID
 // (prefix is the ID of the parent plus a dot).
-func walkDepth(elements map[string]model.Element, prefix string, depth, max int, bad *[]string) {
+func walkDepth(elements map[string]model.Element, prefix string, depth, limit int, bad *[]string) {
 	for id, el := range elements {
 		full := prefix + id
-		if depth > max {
+		if depth > limit {
 			*bad = append(*bad, fmt.Sprintf("%s (depth %d)", full, depth))
 		}
 		if len(el.Children) > 0 {
-			walkDepth(el.Children, full+".", depth+1, max, bad)
+			walkDepth(el.Children, full+".", depth+1, limit, bad)
 		}
 	}
 }

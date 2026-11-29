@@ -216,7 +216,7 @@ func synchronizeDocLinkIcons(page *drawio.Page, m *model.BausteinsichtModel) {
 // syncElementDocIcons rebuilds the doc-link icon row for a single element
 // cell, if it maps to a known model element (split out of
 // synchronizeDocLinkIcons to keep cognitive complexity down).
-func syncElementDocIcons(root *etree.Element, obj *etree.Element, m *model.BausteinsichtModel, decisionMap map[string]*model.DecisionRecord) {
+func syncElementDocIcons(root, obj *etree.Element, m *model.BausteinsichtModel, decisionMap map[string]*model.DecisionRecord) {
 	elemID := obj.SelectAttrValue("bausteinsicht_id", "")
 	if elemID == "" {
 		return

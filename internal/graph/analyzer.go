@@ -284,10 +284,3 @@ func (a *Analyzer) dfsLongestPath(node string, memo map[string]int) int {
 	memo[node] = maxDepth
 	return maxDepth
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

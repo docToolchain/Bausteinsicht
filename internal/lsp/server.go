@@ -228,7 +228,7 @@ func (s *Server) handleInitialize(id interface{}, params *InitializeParams) inte
 	}
 }
 
-func (s *Server) handleDidOpen(uri *string, text *string) {
+func (s *Server) handleDidOpen(uri, text *string) {
 	if uri == nil || text == nil {
 		return
 	}

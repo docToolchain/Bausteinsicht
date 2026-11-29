@@ -9,7 +9,7 @@ import (
 // WrapDiagramsInMarkdown wraps multiple Mermaid diagrams in a Markdown document.
 // viewKeys: ordered list of view keys
 // diagrams: map of view key → Mermaid diagram code (without outer backticks)
-func WrapDiagramsInMarkdown(viewKeys []string, diagrams map[string]string, viewTitles map[string]string) string {
+func WrapDiagramsInMarkdown(viewKeys []string, diagrams, viewTitles map[string]string) string {
 	var b strings.Builder
 
 	b.WriteString("# Architecture Diagrams\n\n")

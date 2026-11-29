@@ -54,8 +54,7 @@ func computeLayout(
 	flat map[string]*model.Element,
 	templates *drawio.TemplateSet,
 	elementOrder []string,
-	scopeID string,
-	layout string,
+	scopeID, layout string,
 	relationships []model.Relationship,
 ) layoutResult {
 	switch layout {
@@ -97,12 +96,13 @@ func computeLayeredLayout(
 	// Separate scoped children from external elements.
 	// For externals, further split into actors (top) and non-actors (bottom).
 	scopeChildren, actorExternals, otherExternals := groupElementsByScope(ids, scopeID, flat)
+	in := elemLayoutInputs{flat: flat, templates: templates, cfg: cfg}
 
 	// If no scope, treat everything as one group (actors first, then rest).
 	if scopeID == "" {
 		all := append(actorExternals, otherExternals...)
 		all = append(all, scopeChildren...)
-		placeLayered(all, flat, templates, kindTier, maxTier, cfg, cfg.startX, cfg.startY, result.Positions)
+		placeLayered(all, in, kindTier, maxTier, position{X: cfg.startX, Y: cfg.startY}, result.Positions)
 		return result
 	}
 
@@ -121,7 +121,7 @@ func computeLayeredLayout(
 	// 1. Place actor externals above the boundary, centered to boundary width.
 	// Reserve the first row even when there are no actors so users can add them later.
 	if len(actorExternals) > 0 {
-		actorW, actorH := placeLayered(actorExternals, flat, templates, kindTier, maxTier, cfg, cfg.startX, curY, result.Positions)
+		actorW, actorH := placeLayered(actorExternals, in, kindTier, maxTier, position{X: cfg.startX, Y: curY}, result.Positions)
 		centerRow(actorExternals, actorW, refWidth, result.Positions)
 		curY += actorH + cfg.elementGap
 	} else {
@@ -145,7 +145,7 @@ func computeLayeredLayout(
 
 	// 3. Place non-actor externals below the boundary, centered.
 	if len(otherExternals) > 0 {
-		extW, _ := placeLayered(otherExternals, flat, templates, kindTier, maxTier, cfg, cfg.startX, curY, result.Positions)
+		extW, _ := placeLayered(otherExternals, in, kindTier, maxTier, position{X: cfg.startX, Y: curY}, result.Positions)
 		centerRow(otherExternals, extW, refWidth, result.Positions)
 	}
 
@@ -194,8 +194,9 @@ func computeScopeBoundary(
 	innerX := cfg.padding
 	innerY := boundaryStartSize + cfg.padding
 	minContentWidth := minBoundaryContentWidth(scopeChildren, flat, templates, cfg)
+	in := elemLayoutInputs{flat: flat, templates: templates, cfg: cfg}
 
-	boundaryContentW, boundaryContentH := placeBFS(scopeChildren, flat, templates, cfg, innerX, innerY, minContentWidth, actorExternals, relationships, scopeChildPositions)
+	boundaryContentW, boundaryContentH := placeBFS(scopeChildren, in, position{X: innerX, Y: innerY}, minContentWidth, actorExternals, relationships, scopeChildPositions)
 	if boundaryContentW < minContentWidth {
 		boundaryContentW = minContentWidth
 	}
@@ -262,21 +263,19 @@ func minBoundaryContentWidth(ids []string, flat map[string]*model.Element, templ
 // and returns the content width and height.
 func placeLayered(
 	ids []string,
-	flat map[string]*model.Element,
-	templates *drawio.TemplateSet,
+	in elemLayoutInputs,
 	kindTier map[string]int,
 	maxTier int,
-	cfg layoutConfig,
-	originX, originY float64,
+	origin position,
 	positions map[string]position,
 ) (contentWidth, contentHeight float64) {
-	tiers, tierKeys := groupIntoTiers(ids, flat, kindTier, maxTier)
+	tiers, tierKeys := groupIntoTiers(ids, in.flat, kindTier, maxTier)
 
-	rows, maxRowWidth, endY := placeTierRows(tierKeys, tiers, elemLayoutInputs{flat: flat, templates: templates, cfg: cfg}, position{X: originX, Y: originY}, positions)
+	rows, maxRowWidth, endY := placeTierRows(tierKeys, tiers, in, origin, positions)
 	centerRows(rows, maxRowWidth, positions)
 
 	contentWidth = maxRowWidth
-	contentHeight = endY - originY - cfg.elementGap // subtract trailing gap
+	contentHeight = endY - origin.Y - in.cfg.elementGap // subtract trailing gap
 	if contentHeight < 0 {
 		contentHeight = 0
 	}
@@ -413,10 +412,8 @@ func centerRows(rows []layeredRow, maxRowWidth float64, positions map[string]pos
 // element (greedy neighbor selection), with alphabetical fallback.
 func placeBFS(
 	ids []string,
-	flat map[string]*model.Element,
-	templates *drawio.TemplateSet,
-	cfg layoutConfig,
-	originX, originY float64,
+	in elemLayoutInputs,
+	origin position,
 	minRowWidth float64,
 	actorIDs []string,
 	relationships []model.Relationship,
@@ -424,7 +421,7 @@ func placeBFS(
 ) (contentWidth, contentHeight float64) {
 	adj, connectedToActor := buildScopeAdjacency(ids, actorIDs, relationships)
 	rows := assignBFSRows(ids, adj, connectedToActor)
-	return placeBFSRows(rows, elemLayoutInputs{flat: flat, templates: templates, cfg: cfg}, position{X: originX, Y: originY}, minRowWidth, positions)
+	return placeBFSRows(rows, in, origin, minRowWidth, positions)
 }
 
 // buildScopeAdjacency builds an adjacency map among ids (scope children)
@@ -433,7 +430,7 @@ func placeBFS(
 // connectedToActor tracks which scope children have a direct or lifted
 // relationship to one of actorIDs — e.g. actor→onlineshop.frontend lifts to
 // the scope child onlineshop.frontend via resolveToScopeChild.
-func buildScopeAdjacency(ids []string, actorIDs []string, relationships []model.Relationship) (adj map[string]map[string]bool, connectedToActor map[string]bool) {
+func buildScopeAdjacency(ids, actorIDs []string, relationships []model.Relationship) (adj map[string]map[string]bool, connectedToActor map[string]bool) {
 	idSet := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		idSet[id] = true
@@ -463,8 +460,7 @@ func buildScopeAdjacency(ids []string, actorIDs []string, relationships []model.
 // children.
 func addRelationshipToAdjacency(
 	rel model.Relationship,
-	idSet map[string]bool,
-	actorSet map[string]bool,
+	idSet, actorSet map[string]bool,
 	adj map[string]map[string]bool,
 	connectedToActor map[string]bool,
 ) {
@@ -533,7 +529,7 @@ func assignBFSRows(ids []string, adj map[string]map[string]bool, connectedToActo
 
 // seedActorRow returns, sorted, the ids directly or indirectly connected to
 // an actor (row 0 of the BFS), marking each as placed.
-func seedActorRow(ids []string, connectedToActor map[string]bool, placed map[string]bool) []string {
+func seedActorRow(ids []string, connectedToActor, placed map[string]bool) []string {
 	var row0 []string
 	for _, id := range ids {
 		if connectedToActor[id] {

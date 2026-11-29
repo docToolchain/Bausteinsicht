@@ -130,7 +130,7 @@ func (m *BausteinsichtModel) UpdateElement(id string, u ElementUpdate) ([]Change
 
 	elem := parent[key]
 	var changes []Change
-	set := func(field string, dst *string, value *string) {
+	set := func(field string, dst, value *string) {
 		if value != nil && *dst != *value {
 			changes = append(changes, Change{Path: "model." + strings.ReplaceAll(id, ".", ".children.") + "." + field, From: *dst, To: *value})
 			*dst = *value
