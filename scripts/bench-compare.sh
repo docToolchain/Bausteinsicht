@@ -21,30 +21,55 @@ if [ -z "$file" ] || [ ! -r "$file" ]; then
   exit 2
 fi
 
-report=$(awk -F, -v warn="$warn" -v fail="$fail" '
+report=$(awk -v warn="$warn" -v fail="$fail" '
+  # csvsplit splits one CSV line into f[1..n], honouring quoted fields (a
+  # sub-benchmark name such as "Op/x,y-2" contains a comma) and doubled quotes.
+  function csvsplit(line, f,    n, i, c, q, cur) {
+    n = 1; cur = ""; q = 0
+    for (i = 1; i <= length(line); i++) {
+      c = substr(line, i, 1)
+      if (q) {
+        if (c == "\"" && substr(line, i + 1, 1) == "\"") { cur = cur "\""; i++ }
+        else if (c == "\"") { q = 0 }
+        else { cur = cur c }
+      } else if (c == "\"") { q = 1 }
+      else if (c == ",") { f[n++] = cur; cur = "" }
+      else { cur = cur c }
+    }
+    f[n] = cur
+    return n
+  }
   { sub(/\r$/, "") }
+  {
+    delete f
+    nf = csvsplit($0, f)
+  }
   # Header row of a table: ",base,,new,,,"  is the first, ",sec/op,CI,sec/op,CI,vs base,P" the second.
-  $6 == "vs base" { metric = $2; next }
-  NF >= 7 && $6 != "" && $1 != "geomean" && metric != "" {
+  f[6] == "vs base" { metric = f[2]; next }
+  nf >= 7 && f[6] != "" && f[1] != "geomean" && metric != "" {
     rows++
-    delta = $6
+    name = f[1]; delta = f[6]; sig = f[7]
+    status = ""
     if (delta ~ /^[+-][0-9.]+%$/) {
       pct = substr(delta, 2, length(delta) - 2) + 0
       sign = substr(delta, 1, 1)
-      status = ""
-      if (sign == "+" && pct >= fail)      { status = "FAIL"; failed++ }
+      if (sign == "+" && pct >= fail)      { status = "FAIL" }
       else if (sign == "+" && pct >= warn) { status = "warn" }
-      if (status == "FAIL")      printf "::error title=Benchmark regression::%s %s %s (%s), limit +%s%%\n", $1, metric, delta, $7, fail
-      else if (status == "warn") printf "::warning title=Benchmark slower::%s %s %s (%s)\n", $1, metric, delta, $7
-      table = table sprintf("| %s | %s | %s | %s | %s |\n", $1, metric, delta, $7, status)
-    } else {
-      table = table sprintf("| %s | %s | ~ | %s | |\n", $1, metric, $7)
+    } else if (delta == "?" && (f[4] + 0) > (f[2] + 0)) {
+      # benchstat cannot give a percentage when the old value is 0 (for example 0
+      # allocations before); a significant increase from there is a regression.
+      delta = "0 -> " f[4]
+      status = "FAIL"
     }
+    if (status == "FAIL") { failed++; printf "::error title=Benchmark regression::%s %s %s (%s), limit +%s%%\n", name, metric, delta, sig, fail }
+    else if (status == "warn") printf "::warning title=Benchmark slower::%s %s %s (%s)\n", name, metric, delta, sig
+    shown = (delta ~ /^[+-]|^0 ->/) ? delta : "~"
+    table = table sprintf("| %s | %s | %s | %s | %s |\n", name, metric, shown, sig, status == "warn" ? "warn" : status)
   }
   END {
     if (rows == 0) { print "NOCOMPARISON"; exit }
     printf "## Benchmark comparison (base vs PR, same runner)\n\n| Benchmark | Metric | Change | Significance | |\n|---|---|---|---|---|\n%s\n", table
-    printf "Changes are shown only if benchstat finds them significant (p < 0.05); warning from +%s %%, failure from +%s %%.\n", warn, fail
+    printf "Changes are shown only if benchstat finds them significant (p < 0.05); warning from +%s %%, failure from +%s %% (or from zero to more).\n", warn, fail
     if (failed > 0) print "FAILED"
   }
 ' "$file")
