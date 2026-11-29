@@ -98,3 +98,41 @@ func TestLayoutDocument_MovesTheInfoBoxesBelowTheContent(t *testing.T) {
 		t.Errorf("legend (y=%v) and metadata box (y=%v) must stay on one line", legend.y, meta.y)
 	}
 }
+
+// The doc-link icons of the view hang on the metadata box and move with it; a
+// page without boxes, and boxes on an empty page, are left alone.
+func TestLayoutDocument_DocLinkIconsFollowTheMetadataBox(t *testing.T) {
+	doc := drawio.NewDocument()
+	page := doc.AddPage("v", "v")
+	addElem(t, page, "a", "", 160, 60)
+	addElem(t, page, "b", "", 160, 60)
+	addEdge(page, "a", "b")
+	addInfoBox(t, page, "metadata-v", 40, 100, 360, 120)
+	addInfoBox(t, page, "doclink-view-v-0", 380, 108, 24, 24)
+	metaBefore, iconBefore := infoBoxGeo(t, page, "metadata-v"), infoBoxGeo(t, page, "doclink-view-v-0")
+
+	if _, err := LayoutDocument(doc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+
+	meta, icon := infoBoxGeo(t, page, "metadata-v"), infoBoxGeo(t, page, "doclink-view-v-0")
+	if meta.y == metaBefore.y {
+		t.Fatal("the metadata box did not move")
+	}
+	if got, want := icon.y-meta.y, iconBefore.y-metaBefore.y; got != want {
+		t.Errorf("the icon is %v below the box's top, want %v as before", got, want)
+	}
+}
+
+func TestLayoutDocument_InfoBoxesWithoutContentStay(t *testing.T) {
+	doc := drawio.NewDocument()
+	page := doc.AddPage("v", "v")
+	addInfoBox(t, page, "metadata-v", 40, 100, 360, 120)
+	before := infoBoxGeo(t, page, "metadata-v")
+	if _, err := LayoutDocument(doc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if after := infoBoxGeo(t, page, "metadata-v"); after != before {
+		t.Errorf("a box on a page without elements moved from %v to %v", before, after)
+	}
+}
