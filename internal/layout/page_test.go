@@ -377,3 +377,46 @@ func TestLayoutDocument_GrowsShapesForLongTitles(t *testing.T) {
 		}
 	}
 }
+
+// #823: --view takes the key of a view, like every other command; the ID of
+// the page ("view-<key>") is accepted as well.
+func TestLayoutDocument_ViewIsTheKeyOrThePageID(t *testing.T) {
+	for _, name := range []string{"context", "view-context"} {
+		doc := drawio.NewDocument()
+		context, other := doc.AddPage("view-context", "Context"), doc.AddPage("view-other", "Other")
+		for _, page := range []*drawio.Page{context, other} {
+			addElem(t, page, "a", "", 160, 60)
+			addElem(t, page, "b", "", 160, 60)
+			addEdge(page, "a", "b")
+		}
+		untouched := geometry(t, other, "a")
+
+		report, err := LayoutDocument(doc, Options{View: name})
+		if err != nil {
+			t.Fatalf("--view %s: %v", name, err)
+		}
+		if report.Pages != 1 || geometry(t, other, "a") != untouched {
+			t.Errorf("--view %s must lay out only the page of the view: %+v", name, report)
+		}
+	}
+}
+
+func TestLayoutDocument_UnknownViewNamesTheViews(t *testing.T) {
+	doc := drawio.NewDocument()
+	doc.AddPage("view-context", "Context")
+	doc.AddPage("view-containers", "Containers")
+	doc.AddPage("not-a-view", "Other")
+
+	_, err := LayoutDocument(doc, Options{View: "missing"})
+	if err == nil {
+		t.Fatal("expected an error for an unknown view")
+	}
+	for _, want := range []string{`view "missing" not found`, "context", "containers"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error must contain %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "page") || strings.Contains(err.Error(), "not-a-view") {
+		t.Errorf("the error talks about views, not pages: %v", err)
+	}
+}
