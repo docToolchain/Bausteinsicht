@@ -11,137 +11,153 @@ func (r *Report) RenderMarkdown() string {
 	var buf strings.Builder
 
 	buf.WriteString("## 📊 Test Report\n\n")
+	r.writeMarkdownSummary(&buf)
+	r.writeMarkdownDelta(&buf)
+	r.writeMarkdownPackages(&buf)
+	r.writeMarkdownTypes(&buf)
+	r.writeMarkdownCoverage(&buf)
+	r.writeMarkdownLowCoverage(&buf)
+	r.writeMarkdownSlowest(&buf)
+	r.writeMarkdownRegression(&buf)
+	return buf.String()
+}
 
-	// Summary metrics
+func (r *Report) writeMarkdownSummary(buf *strings.Builder) {
 	buf.WriteString("### Summary Metrics\n\n")
-	buf.WriteString(fmt.Sprintf("|  |  |\n|---|---|\n"))
-	buf.WriteString(fmt.Sprintf("| **Total Tests** | %d |\n", r.Tests.Total))
-	buf.WriteString(fmt.Sprintf("| **Pass Rate** | %.1f%% (%d ✅ / %d ❌) |\n", r.Tests.PassRate, r.Tests.Passed, r.Tests.Failed))
-	buf.WriteString(fmt.Sprintf("| **Skipped** | %d ⏭️ |\n", r.Tests.Skipped))
-	buf.WriteString(fmt.Sprintf("| **Duration** | %.2fs ⏱️ |\n", r.Tests.TotalTime))
-	buf.WriteString(fmt.Sprintf("| **Overall Coverage** | %.1f%% 📦 |\n\n", calculateOverallCoverage(r.Coverage)))
+	buf.WriteString("|  |  |\n|---|---|\n")
+	fmt.Fprintf(buf, "| **Total Tests** | %d |\n", r.Tests.Total)
+	fmt.Fprintf(buf, "| **Pass Rate** | %.1f%% (%d ✅ / %d ❌) |\n", r.Tests.PassRate, r.Tests.Passed, r.Tests.Failed)
+	fmt.Fprintf(buf, "| **Skipped** | %d ⏭️ |\n", r.Tests.Skipped)
+	fmt.Fprintf(buf, "| **Duration** | %.2fs ⏱️ |\n", r.Tests.TotalTime)
+	fmt.Fprintf(buf, "| **Overall Coverage** | %.1f%% 📦 |\n\n", calculateOverallCoverage(r.Coverage))
+}
 
-	// Delta section
-	if r.Delta != nil {
-		buf.WriteString("### Changes from Previous Run\n\n")
-		if r.Delta.PassRateChange > 0 {
-			buf.WriteString(fmt.Sprintf("- ✅ Pass Rate: **+%.1f%%** (improved)\n", r.Delta.PassRateChange))
-		} else if r.Delta.PassRateChange < 0 {
-			buf.WriteString(fmt.Sprintf("- ⚠️ Pass Rate: **%.1f%%** (declined)\n", r.Delta.PassRateChange))
-		}
-
-		if r.Delta.CoverageChange > 0 {
-			buf.WriteString(fmt.Sprintf("- 📈 Coverage: **+%.1f%%** (improved)\n", r.Delta.CoverageChange))
-		} else if r.Delta.CoverageChange < 0 {
-			buf.WriteString(fmt.Sprintf("- 📉 Coverage: **%.1f%%** (declined)\n", r.Delta.CoverageChange))
-		}
-
-		if r.Delta.PerformanceChange > 0 {
-			buf.WriteString(fmt.Sprintf("- ⚠️ Performance: **+%.1f%% slower**\n", r.Delta.PerformanceChange))
-		} else if r.Delta.PerformanceChange < 0 {
-			buf.WriteString(fmt.Sprintf("- ✨ Performance: **%.1f%% faster**\n", -r.Delta.PerformanceChange))
-		}
-
-		if r.Delta.NewFailures > 0 {
-			buf.WriteString(fmt.Sprintf("- 🆕 New Failures: **%d**\n", r.Delta.NewFailures))
-		}
-		if r.Delta.ResolvedFailures > 0 {
-			buf.WriteString(fmt.Sprintf("- ✅ Resolved Failures: **%d**\n\n", r.Delta.ResolvedFailures))
-		}
+// writeMarkdownDelta lists what changed since the previous run; a metric that
+// did not change is left out.
+func (r *Report) writeMarkdownDelta(buf *strings.Builder) {
+	if r.Delta == nil {
+		return
 	}
+	d := r.Delta
+	buf.WriteString("### Changes from Previous Run\n\n")
+	writeChange(buf, d.PassRateChange, "- ✅ Pass Rate: **+%.1f%%** (improved)\n", "- ⚠️ Pass Rate: **%.1f%%** (declined)\n", d.PassRateChange)
+	writeChange(buf, d.CoverageChange, "- 📈 Coverage: **+%.1f%%** (improved)\n", "- 📉 Coverage: **%.1f%%** (declined)\n", d.CoverageChange)
+	writeChange(buf, d.PerformanceChange, "- ⚠️ Performance: **+%.1f%% slower**\n", "- ✨ Performance: **%.1f%% faster**\n", -d.PerformanceChange)
+	if d.NewFailures > 0 {
+		fmt.Fprintf(buf, "- 🆕 New Failures: **%d**\n", d.NewFailures)
+	}
+	if d.ResolvedFailures > 0 {
+		fmt.Fprintf(buf, "- ✅ Resolved Failures: **%d**\n\n", d.ResolvedFailures)
+	}
+}
 
-	// By Package
+// writeChange writes a line for a positive change (with the change) or a
+// negative one (with negValue), and nothing for no change.
+func writeChange(buf *strings.Builder, change float64, posFmt, negFmt string, negValue float64) {
+	if change > 0 {
+		fmt.Fprintf(buf, posFmt, change)
+	} else if change < 0 {
+		fmt.Fprintf(buf, negFmt, negValue)
+	}
+}
+
+func (r *Report) writeMarkdownPackages(buf *strings.Builder) {
 	buf.WriteString("### Test Results by Package\n\n")
 	buf.WriteString("| Package | Tests | ✅ Passed | ❌ Failed | ⏭️ Skipped | Pass Rate |\n")
 	buf.WriteString("|---------|-------|---------|---------|----------|----------|\n")
 
-	packages := sortedPackages(r.Tests.ByPackage)
-	for _, pkg := range packages {
+	for _, pkg := range sortedPackages(r.Tests.ByPackage) {
 		stats := r.Tests.ByPackage[pkg]
 		passRate := fmt.Sprintf("%.1f%%", stats.PassRate)
 		if stats.PassRate < 80 {
 			passRate = "⚠️ " + passRate
 		}
-		buf.WriteString(fmt.Sprintf("| `%s` | %d | %d | %d | %d | %s |\n",
-			pkg, stats.Total, stats.Passed, stats.Failed, stats.Skipped, passRate))
+		fmt.Fprintf(buf, "| `%s` | %d | %d | %d | %d | %s |\n",
+			pkg, stats.Total, stats.Passed, stats.Failed, stats.Skipped, passRate)
 	}
 	buf.WriteString("\n")
+}
 
-	// By Test Type
-	if len(r.Tests.ByType) > 0 {
-		buf.WriteString("### Test Results by Type\n\n")
-		buf.WriteString("| Type | Tests | ✅ Passed | ❌ Failed | ⏭️ Skipped | Pass Rate |\n")
-		buf.WriteString("|------|-------|---------|---------|----------|----------|\n")
-
-		for _, testType := range []string{"unit", "integration", "regression"} {
-			if stats, ok := r.Tests.ByType[testType]; ok {
-				buf.WriteString(fmt.Sprintf("| **%s** | %d | %d | %d | %d | %.1f%% |\n",
-					testType, stats.Total, stats.Passed, stats.Failed, stats.Skipped, stats.PassRate))
-			}
-		}
-		buf.WriteString("\n")
+func (r *Report) writeMarkdownTypes(buf *strings.Builder) {
+	if len(r.Tests.ByType) == 0 {
+		return
 	}
+	buf.WriteString("### Test Results by Type\n\n")
+	buf.WriteString("| Type | Tests | ✅ Passed | ❌ Failed | ⏭️ Skipped | Pass Rate |\n")
+	buf.WriteString("|------|-------|---------|---------|----------|----------|\n")
 
-	// Coverage by Package
-	if len(r.Coverage) > 0 {
-		buf.WriteString("### Coverage by Package\n\n")
-		buf.WriteString("| Package | Coverage | Statements |\n")
-		buf.WriteString("|---------|----------|-------------|\n")
-
-		covPackages := make([]string, 0, len(r.Coverage))
-		for pkg := range r.Coverage {
-			covPackages = append(covPackages, pkg)
+	for _, testType := range []string{"unit", "integration", "regression"} {
+		if stats, ok := r.Tests.ByType[testType]; ok {
+			fmt.Fprintf(buf, "| **%s** | %d | %d | %d | %d | %.1f%% |\n",
+				testType, stats.Total, stats.Passed, stats.Failed, stats.Skipped, stats.PassRate)
 		}
-		sort.Strings(covPackages)
+	}
+	buf.WriteString("\n")
+}
 
-		for _, pkg := range covPackages {
-			info := r.Coverage[pkg]
-			coverage := fmt.Sprintf("%.1f%%", info.Coverage)
-			if info.IsLowCoverage {
-				coverage = "⚠️ " + coverage
-			}
-			buf.WriteString(fmt.Sprintf("| `%s` | %s | %d/%d |\n",
-				pkg, coverage, info.StmtCovered, info.StmtTotal))
+func (r *Report) writeMarkdownCoverage(buf *strings.Builder) {
+	if len(r.Coverage) == 0 {
+		return
+	}
+	buf.WriteString("### Coverage by Package\n\n")
+	buf.WriteString("| Package | Coverage | Statements |\n")
+	buf.WriteString("|---------|----------|-------------|\n")
+
+	covPackages := make([]string, 0, len(r.Coverage))
+	for pkg := range r.Coverage {
+		covPackages = append(covPackages, pkg)
+	}
+	sort.Strings(covPackages)
+
+	for _, pkg := range covPackages {
+		info := r.Coverage[pkg]
+		coverage := fmt.Sprintf("%.1f%%", info.Coverage)
+		if info.IsLowCoverage {
+			coverage = "⚠️ " + coverage
 		}
-		buf.WriteString("\n")
+		fmt.Fprintf(buf, "| `%s` | %s | %d/%d |\n", pkg, coverage, info.StmtCovered, info.StmtTotal)
 	}
+	buf.WriteString("\n")
+}
 
-	// Low Coverage Alert
-	if len(r.LowCoverageList) > 0 {
-		buf.WriteString("### ⚠️ Low Coverage Packages (<80%)\n\n")
-		for _, pkg := range r.LowCoverageList {
-			if info, ok := r.Coverage[pkg]; ok {
-				buf.WriteString(fmt.Sprintf("- `%s`: **%.1f%%** coverage (%d/%d statements)\n",
-					pkg, info.Coverage, info.StmtCovered, info.StmtTotal))
-			}
+func (r *Report) writeMarkdownLowCoverage(buf *strings.Builder) {
+	if len(r.LowCoverageList) == 0 {
+		return
+	}
+	buf.WriteString("### ⚠️ Low Coverage Packages (<80%)\n\n")
+	for _, pkg := range r.LowCoverageList {
+		if info, ok := r.Coverage[pkg]; ok {
+			fmt.Fprintf(buf, "- `%s`: **%.1f%%** coverage (%d/%d statements)\n",
+				pkg, info.Coverage, info.StmtCovered, info.StmtTotal)
 		}
-		buf.WriteString("\n")
 	}
+	buf.WriteString("\n")
+}
 
-	// Slowest Tests
-	if len(r.SlowestTests) > 0 {
-		buf.WriteString("### 🐢 Slowest Tests (Top 10)\n\n")
-		for i, test := range r.SlowestTests {
-			if i >= 10 {
-				break
-			}
-			buf.WriteString(fmt.Sprintf("%d. `%s::%s` — **%.3fs**\n",
-				i+1, test.Package, test.Test, test.Elapsed))
+func (r *Report) writeMarkdownSlowest(buf *strings.Builder) {
+	if len(r.SlowestTests) == 0 {
+		return
+	}
+	buf.WriteString("### 🐢 Slowest Tests (Top 10)\n\n")
+	for i, test := range r.SlowestTests {
+		if i >= 10 {
+			break
 		}
-		buf.WriteString("\n")
+		fmt.Fprintf(buf, "%d. `%s::%s` — **%.3fs**\n", i+1, test.Package, test.Test, test.Elapsed)
 	}
+	buf.WriteString("\n")
+}
 
-	// Regression Tests Status
-	if r.RegressionTests != nil && r.RegressionTests.Total > 0 {
-		buf.WriteString("### 🔄 Regression Test Status\n\n")
-		buf.WriteString(fmt.Sprintf("| Metric | Count |\n|--------|-------|\n"))
-		buf.WriteString(fmt.Sprintf("| Total | %d |\n", r.RegressionTests.Total))
-		buf.WriteString(fmt.Sprintf("| ✅ Passed | %d (%.1f%%) |\n", r.RegressionTests.Passed, r.RegressionTests.PassRate))
-		buf.WriteString(fmt.Sprintf("| ❌ Failed | %d |\n", r.RegressionTests.Failed))
-		buf.WriteString(fmt.Sprintf("| ⏭️ Skipped | %d |\n\n", r.RegressionTests.Skipped))
+func (r *Report) writeMarkdownRegression(buf *strings.Builder) {
+	if r.RegressionTests == nil || r.RegressionTests.Total == 0 {
+		return
 	}
-
-	return buf.String()
+	buf.WriteString("### 🔄 Regression Test Status\n\n")
+	buf.WriteString("| Metric | Count |\n|--------|-------|\n")
+	fmt.Fprintf(buf, "| Total | %d |\n", r.RegressionTests.Total)
+	fmt.Fprintf(buf, "| ✅ Passed | %d (%.1f%%) |\n", r.RegressionTests.Passed, r.RegressionTests.PassRate)
+	fmt.Fprintf(buf, "| ❌ Failed | %d |\n", r.RegressionTests.Failed)
+	fmt.Fprintf(buf, "| ⏭️ Skipped | %d |\n\n", r.RegressionTests.Skipped)
 }
 
 // RenderHTML generates an interactive HTML dashboard with Plotly charts
@@ -481,72 +497,73 @@ func (r *Report) renderLineLevelCoverage() string {
 	}
 	sort.Strings(files)
 
-	// Generate accordion for each file
 	for _, importPath := range files {
 		fc := r.Details.Files[importPath]
-
 		// Use embedded source lines from coverage data (embedded during report generation on CI)
-		if fc.SourceLines == nil || len(fc.SourceLines) == 0 {
+		if len(fc.SourceLines) == 0 {
 			continue // Skip if source lines are not available
 		}
-		sourceLines := fc.SourceLines
-
-		// Build line coverage map
-		lineCoverage := buildLineCoverageMap(fc.Blocks, len(sourceLines)-1)
-
-		// Determine badge color
-		badgeClass := "badge-high"
-		if fc.Coverage < 50 {
-			badgeClass = "badge-low"
-		} else if fc.Coverage < 80 {
-			badgeClass = "badge-mid"
-		}
-
-		// Create accordion entry
-		buf.WriteString(`				<div class="file-accordion">
-					<details>
-						<summary class="file-header">
-							<span class="file-name">` + importPath + `</span>
-							<span class="file-coverage-badge ` + badgeClass + `">` +
-			fmt.Sprintf("%.1f%%", fc.Coverage) + `</span>
-						</summary>
-						<div class="code-viewer">
-							<table class="code-table">
-`)
-
-		// Add code lines with coverage highlighting
-		for lineNum, code := range sourceLines {
-			if lineNum == 0 {
-				continue // Skip index 0 (used for 1-based indexing)
-			}
-
-			lineClass := ""
-			if lineNum < len(lineCoverage) {
-				switch lineCoverage[lineNum] {
-				case "covered":
-					lineClass = ` class="line-covered"`
-				case "uncovered":
-					lineClass = ` class="line-uncovered"`
-				}
-			}
-
-			buf.WriteString(`								<tr` + lineClass + `>
-									<td class="line-num">` + fmt.Sprintf("%d", lineNum) + `</td>
-									<td class="line-code">` + htmlEscapeCode(code) + `</td>
-								</tr>
-`)
-		}
-
-		buf.WriteString(`							</table>
-						</div>
-					</details>
-				</div>
-`)
+		writeFileAccordion(&buf, importPath, fc)
 	}
 
 	buf.WriteString(`			</div>
 `)
 	return buf.String()
+}
+
+// writeFileAccordion writes the source of a file, line by line, with the lines
+// that are covered or not covered highlighted.
+func writeFileAccordion(buf *strings.Builder, importPath string, fc *FileCoverage) {
+	lineCoverage := buildLineCoverageMap(fc.Blocks, len(fc.SourceLines)-1)
+
+	buf.WriteString(`				<div class="file-accordion">
+					<details>
+						<summary class="file-header">
+							<span class="file-name">` + importPath + `</span>
+							<span class="file-coverage-badge ` + coverageBadgeClass(fc.Coverage) + `">` +
+		fmt.Sprintf("%.1f%%", fc.Coverage) + `</span>
+						</summary>
+						<div class="code-viewer">
+							<table class="code-table">
+`)
+
+	for lineNum, code := range fc.SourceLines {
+		if lineNum == 0 {
+			continue // Skip index 0 (used for 1-based indexing)
+		}
+		lineClass := ""
+		if lineNum < len(lineCoverage) {
+			switch lineCoverage[lineNum] {
+			case "covered":
+				lineClass = ` class="line-covered"`
+			case "uncovered":
+				lineClass = ` class="line-uncovered"`
+			}
+		}
+		buf.WriteString(`								<tr` + lineClass + `>
+									<td class="line-num">` + fmt.Sprintf("%d", lineNum) + `</td>
+									<td class="line-code">` + htmlEscapeCode(code) + `</td>
+								</tr>
+`)
+	}
+
+	buf.WriteString(`							</table>
+						</div>
+					</details>
+				</div>
+`)
+}
+
+// coverageBadgeClass is the CSS class of the coverage badge of a file.
+func coverageBadgeClass(coverage float64) string {
+	switch {
+	case coverage < 50:
+		return "badge-low"
+	case coverage < 80:
+		return "badge-mid"
+	default:
+		return "badge-high"
+	}
 }
 
 // Helper functions for HTML generation

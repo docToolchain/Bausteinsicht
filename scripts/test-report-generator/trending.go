@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -77,29 +78,28 @@ func GenerateTrendMarkdown(trends []TrendData) string {
 	markdown += "|-----------|-----------|----------|----------|----------|\n"
 
 	for _, t := range trends {
-		trend := "→"
-		if len(trends) > 1 {
-			idx := -1
-			for i, tr := range trends {
-				if tr.Timestamp == t.Timestamp {
-					idx = i
-					break
-				}
-			}
-			if idx > 0 {
-				prev := trends[idx-1]
-				if t.PassRate > prev.PassRate {
-					trend = "📈"
-				} else if t.PassRate < prev.PassRate {
-					trend = "📉"
-				}
-			}
-		}
 		markdown += fmt.Sprintf("| %s | %.1f%% %s | %.1f%% | %.3fs | %d |\n",
-			t.Timestamp, t.PassRate, trend, t.Coverage, t.AvgTestTime, t.FailureCount)
+			t.Timestamp, t.PassRate, passRateTrendIcon(trends, t), t.Coverage, t.AvgTestTime, t.FailureCount)
 	}
 
 	return markdown + "\n"
+}
+
+// passRateTrendIcon compares the pass rate of a run with the run before it (the
+// first run with the same timestamp): 📈 better, 📉 worse, → same or no run before.
+func passRateTrendIcon(trends []TrendData, t TrendData) string {
+	idx := slices.IndexFunc(trends, func(tr TrendData) bool { return tr.Timestamp == t.Timestamp })
+	if idx <= 0 {
+		return "→"
+	}
+	prev := trends[idx-1]
+	switch {
+	case t.PassRate > prev.PassRate:
+		return "📈"
+	case t.PassRate < prev.PassRate:
+		return "📉"
+	}
+	return "→"
 }
 
 // AnalyzeTrendBreakpoints identifies significant changes in trend data
@@ -127,55 +127,38 @@ func FindTrendBreakpoints(trends []TrendData, threshold float64) []TrendBreakpoi
 		curr := trends[i]
 		prev := trends[i-1]
 
-		// Check pass rate change
-		passRateChange := curr.PassRate - prev.PassRate
-		if absFloat(passRateChange) >= threshold {
-			breakType := "improvement"
-			if passRateChange < 0 {
-				breakType = "regression"
+		// Pass rate and coverage: a rise is an improvement
+		for _, m := range []struct {
+			name   string
+			change float64
+		}{
+			{"pass_rate", curr.PassRate - prev.PassRate},
+			{"coverage", curr.Coverage - prev.Coverage},
+		} {
+			if absFloat(m.change) >= threshold {
+				breakpoints = append(breakpoints, newBreakpoint(m.name, m.change, m.change >= 0, curr.Timestamp))
 			}
-			breakpoints = append(breakpoints, TrendBreakpoint{
-				Type:      breakType,
-				Metric:    "pass_rate",
-				Change:    passRateChange,
-				Timestamp: curr.Timestamp,
-			})
 		}
 
-		// Check coverage change
-		coverageChange := curr.Coverage - prev.Coverage
-		if absFloat(coverageChange) >= threshold {
-			breakType := "improvement"
-			if coverageChange < 0 {
-				breakType = "regression"
-			}
-			breakpoints = append(breakpoints, TrendBreakpoint{
-				Type:      breakType,
-				Metric:    "coverage",
-				Change:    coverageChange,
-				Timestamp: curr.Timestamp,
-			})
-		}
-
-		// Check performance change (% slower)
+		// Performance change (% slower): a rise is a regression
 		if prev.AvgTestTime > 0 {
 			performanceChange := (curr.AvgTestTime - prev.AvgTestTime) / prev.AvgTestTime * 100
 			if absFloat(performanceChange) >= 10 { // 10% threshold
-				breakType := "regression"
-				if performanceChange < 0 {
-					breakType = "improvement"
-				}
-				breakpoints = append(breakpoints, TrendBreakpoint{
-					Type:      breakType,
-					Metric:    "performance",
-					Change:    performanceChange,
-					Timestamp: curr.Timestamp,
-				})
+				breakpoints = append(breakpoints, newBreakpoint("performance", performanceChange, performanceChange < 0, curr.Timestamp))
 			}
 		}
 	}
 
 	return breakpoints
+}
+
+// newBreakpoint is an "improvement" or a "regression" of the metric.
+func newBreakpoint(metric string, change float64, improvement bool, timestamp string) TrendBreakpoint {
+	breakType := "regression"
+	if improvement {
+		breakType = "improvement"
+	}
+	return TrendBreakpoint{Type: breakType, Metric: metric, Change: change, Timestamp: timestamp}
 }
 
 func absFloat(f float64) float64 {

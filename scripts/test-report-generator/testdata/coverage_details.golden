@@ -1,0 +1,71 @@
+{
+  "files": {
+    "example.com/m/pkg/a.go": {
+      "import_path": "example.com/m/pkg/a.go",
+      "local_path": "\u003croot\u003e/pkg/a.go",
+      "stmt_total": 3,
+      "stmt_covered": 1,
+      "coverage": 33.333333333333336,
+      "blocks": [
+        {
+          "start_line": 3,
+          "start_col": 10,
+          "end_line": 3,
+          "end_col": 12,
+          "num_stmt": 1,
+          "count": 1
+        },
+        {
+          "start_line": 5,
+          "start_col": 1,
+          "end_line": 6,
+          "end_col": 2,
+          "num_stmt": 2,
+          "count": 0
+        }
+      ],
+      "source_lines": [
+        "",
+        "package pkg",
+        "",
+        "func A() {}",
+        ""
+      ]
+    },
+    "example.com/m/pkg/b.go": {
+      "import_path": "example.com/m/pkg/b.go",
+      "local_path": "\u003croot\u003e/pkg/b.go",
+      "stmt_total": 3,
+      "stmt_covered": 3,
+      "coverage": 100,
+      "blocks": [
+        {
+          "start_line": 1,
+          "start_col": 1,
+          "end_line": 2,
+          "end_col": 2,
+          "num_stmt": 3,
+          "count": 4
+        }
+      ]
+    },
+    "other.org/x/d.go": {
+      "import_path": "other.org/x/d.go",
+      "local_path": "",
+      "stmt_total": 4,
+      "stmt_covered": 0,
+      "coverage": 0,
+      "blocks": [
+        {
+          "start_line": 1,
+          "start_col": 1,
+          "end_line": 2,
+          "end_col": 2,
+          "num_stmt": 4,
+          "count": 0
+        }
+      ]
+    }
+  },
+  "module_name": "example.com/m"
+}
