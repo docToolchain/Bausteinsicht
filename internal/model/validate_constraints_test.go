@@ -69,3 +69,22 @@ func TestValidate_KnownConstraintsAreValid(t *testing.T) {
 		t.Errorf("valid constraints rejected: %v", errs)
 	}
 }
+
+// A constraint that lacks its selector is reported with the name of the rule in
+// quotes, as the specification of `validate` and `lint` shows (BR-037, #727).
+// The constant that holds the rule name must not change the text of the message.
+func TestCheckConstraintMessagesQuoteTheRuleName(t *testing.T) {
+	for _, rule := range []string{"required-field", "technology-allowed"} {
+		problems := CheckConstraint(Constraint{ID: "C", Rule: rule})
+		want := `rule "` + rule + `" needs an element-kind or tag selector`
+		found := false
+		for _, p := range problems {
+			if p.Message == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("rule %s: no problem %q in %v", rule, want, problems)
+		}
+	}
+}
