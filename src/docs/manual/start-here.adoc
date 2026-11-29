@@ -19,7 +19,7 @@ Bausteinsicht keeps an architecture in a text file (`architecture.jsonc`) and dr
 . link:../tutorial/02_modeling.html[Tutorial 2, Modeling]: elements, relationships and views of your own architecture.
 . link:../tutorial/03_drawio_roundtrip.html[Tutorial 3, The draw.io round-trip]: change the diagram and bring it back into the model.
 
-When something does not work: the link:user-manual.html#troubleshooting[troubleshooting] section of the user manual.
+Unknown words are in the link:glossary.html[glossary]. Before the round-trip, read link:how-sync-works.html[How sync works in 5 minutes]. When something does not work: link:troubleshooting.html[Troubleshooting].
 
 == Intermediate: use it every day
 

@@ -19,6 +19,8 @@ See link:installation.html[Installation]: download a release for Linux, macOS or
 
 === Quick Start
 
+New words are explained in the link:glossary.html[glossary]; what sync does with a change on either side is in link:how-sync-works.html[How sync works].
+
 [source,bash]
 ----
 mkdir my-architecture && cd my-architecture
@@ -413,71 +415,10 @@ This enables autocompletion in VS Code, IntelliJ, and other editors without plug
 [[troubleshooting]]
 === Troubleshooting
 
-==== "no such file or directory" on sync
-
-The `.drawio` file must exist before syncing. Run `bausteinsicht init` first, or ensure both `architecture.jsonc` and `architecture.drawio` are present.
-
-==== Elements appear with red dashed borders
-
-This is intentional. New elements are marked with a red dashed border (`strokeColor=#FF0000;dashed=1;`) so you can spot them in draw.io. Edit the element's style in draw.io to remove the marker after arranging.
-
-==== Changes not appearing after sync
-
-* **draw.io**: Close and reopen the file, or press `Ctrl+Shift+R` to reload
-* **Watch mode**: Verify the watcher is running and the correct files are being watched
-* **Relationships missing**: Check that both endpoints are included in the view's `include` list
-
-==== Sync conflict
-
-When both the model and draw.io change the same field between syncs, Bausteinsicht reports a conflict. Resolve by choosing one version and running sync again.
-
-==== Image export on Windows
-
-The `bausteinsicht export` command uses the draw.io Desktop CLI (Electron app) to render images.
-On Windows, install draw.io from https://www.drawio.com/ and Bausteinsicht detects it automatically.
-
-Bausteinsicht checks the following locations in order:
-
-1. `drawio-export` on PATH (not available on native Windows — devcontainer wrapper only)
-2. `drawio` on PATH (if added manually)
-3. `%LOCALAPPDATA%\Programs\draw.io\draw.io.exe` — standard per-user install via the official installer
-4. `%PROGRAMFILES%\draw.io\draw.io.exe` — system-wide install
-5. `%PROGRAMFILES(X86)%\draw.io\draw.io.exe` — 32-bit system-wide install
-
-No additional configuration is required on native Windows — xvfb, D-Bus, and `--no-sandbox` are Linux/container-only concerns.
-
-NOTE: If you run Bausteinsicht inside **WSL2**, treat it as a Linux environment: xvfb, D-Bus, and `--no-sandbox` apply as described below.
+See link:troubleshooting.html[Troubleshooting]: the problems a newcomer meets first (command not found, no model file, syntax error, draw.io shows nothing, the red dashed border), then sync conflicts, files, export and performance. link:how-sync-works.html[How sync works] explains what sync does for a change on each side.
 
 [[export-headless]]
-==== PNG/SVG export fails in headless or container environments
-
-The `bausteinsicht export` command uses the draw.io Desktop CLI (Electron app) to render images.
-In headless environments (Docker, devcontainers, CI, WSL2), this requires:
-
-1. **A virtual X display** — provided by `xvfb`.
-The `drawio-export` wrapper script handles this automatically.
-
-2. **A running D-Bus system daemon** — Electron requires D-Bus for IPC.
-Without it, export fails with `"Export failed"` or `"input file/directory not found"`.
-+
-[source,bash]
-----
-# Start dbus (required once per container session)
-sudo mkdir -p /run/dbus
-sudo dbus-daemon --system --fork
-----
-
-3. **The `--no-sandbox` flag** — required in containers without user namespace support.
-The `drawio-export` wrapper includes this flag.
-
-The Bausteinsicht devcontainer (`.devcontainer/`) handles all of this automatically.
-If you build your own container, ensure `dbus` and `xvfb` are installed and dbus is started before exporting.
-
-NOTE: GPU errors like `"Exiting GPU process due to errors during initialization"` in stderr are harmless — draw.io falls back to software rendering.
-
-==== draw.io pages look identical
-
-If element IDs collide across pages, draw.io may render pages incorrectly. Bausteinsicht uses page-scoped IDs (`viewID--elementID`) to prevent this. If you see this issue, delete `.bausteinsicht-sync` and `architecture.drawio`, then re-init and sync.
+Headless export (Linux, containers, CI, WSL2) is described in link:troubleshooting.html#headless[Troubleshooting].
 
 === Exporting Diagrams
 
@@ -559,7 +500,7 @@ Step types control the arrow style in the diagram:
 
 NOTE: Image export requires the draw.io Desktop CLI.
 In containers, the `drawio-export` wrapper handles headless rendering via xvfb.
-See <<troubleshooting>> for common export issues.
+See link:troubleshooting.html#headless[Troubleshooting] for common export issues.
 
 [[command-reference]]
 === Command Reference
