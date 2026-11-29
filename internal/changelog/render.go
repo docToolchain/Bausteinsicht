@@ -14,88 +14,94 @@ const (
 
 // RenderMarkdown renders the changelog as Markdown
 func RenderMarkdown(cl *Changelog) string {
+	return renderChangelog(cl, changelogSyntax{
+		title: "# Architecture Changelog\n\n",
+		h2:    "## ",
+		h3:    "### ",
+		addedElement: func(id, kind, title, desc string) string {
+			if desc != "" {
+				desc = fmt.Sprintf(" _{%s}_", desc)
+			}
+			return fmt.Sprintf("- **%s** `[%s]` — %s%s\n", id, kind, title, desc)
+		},
+		removedElement: func(id, kind, title, desc string) string {
+			if desc != "" {
+				desc = fmt.Sprintf(" _{%s}_", desc)
+			}
+			return fmt.Sprintf("- ~~**%s**~~ `[%s]` — %s%s\n", id, kind, title, desc)
+		},
+		changedElement: func(id, changes string) string { return fmt.Sprintf("- **%s** — %s\n", id, changes) },
+		addedRelationship: func(from, to, label string) string {
+			return fmt.Sprintf("- %s → %s%s\n", from, to, label)
+		},
+		removedRelationship: func(from, to, label string) string {
+			return fmt.Sprintf("- ~~%s → %s~~%s\n", from, to, label)
+		},
+	})
+}
+
+// changelogSyntax holds what differs between the Markdown and the AsciiDoc
+// changelog: the heading markers and how one entry of each kind is written
+// (every function returns the line with its line break).
+type changelogSyntax struct {
+	title, h2, h3                          string
+	addedElement, removedElement           func(id, kind, title, desc string) string
+	changedElement                         func(id, changes string) string
+	addedRelationship, removedRelationship func(from, to, label string) string
+}
+
+// renderChangelog writes the changelog in the given syntax.
+func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 	var sb strings.Builder
+	sb.WriteString(syn.title)
+	fmt.Fprintf(&sb, "%s%s\n\n", syn.h2, changelogDateRange(cl))
 
-	sb.WriteString("# Architecture Changelog\n\n")
-
-	// Title with date range
-	dateRange := fmt.Sprintf("%s → %s", cl.From.Ref, cl.To.Ref)
-	if !cl.From.Date.IsZero() && !cl.To.Date.IsZero() {
-		dateRange = fmt.Sprintf("%s → %s (%s → %s)",
-			cl.From.Ref, cl.To.Ref,
-			cl.From.Date.Format(dateLayout),
-			cl.To.Date.Format(dateLayout))
-	}
-	fmt.Fprintf(&sb, "## %s\n\n", dateRange)
-
-	// Added elements
-	if cl.Elements.CountAdded() > 0 {
-		fmt.Fprintf(&sb, "### Added (%d elements)\n", cl.Elements.CountAdded())
+	if n := cl.Elements.CountAdded(); n > 0 {
+		fmt.Fprintf(&sb, "%sAdded (%d elements)\n", syn.h3, n)
 		for _, change := range cl.Elements.Added {
 			if change.ToBe != nil {
-				desc := ""
-				if change.ToBe.Description != "" {
-					desc = fmt.Sprintf(" _{%s}_", change.ToBe.Description)
-				}
-				fmt.Fprintf(&sb, "- **%s** `[%s]` — %s%s\n",
-					change.ID, change.ToBe.Kind, change.ToBe.Title, desc)
+				sb.WriteString(syn.addedElement(change.ID, change.ToBe.Kind, change.ToBe.Title, change.ToBe.Description))
 			}
 		}
 		sb.WriteString("\n")
 	}
-
-	// Removed elements
-	if cl.Elements.CountRemoved() > 0 {
-		fmt.Fprintf(&sb, "### Removed (%d elements)\n", cl.Elements.CountRemoved())
+	if n := cl.Elements.CountRemoved(); n > 0 {
+		fmt.Fprintf(&sb, "%sRemoved (%d elements)\n", syn.h3, n)
 		for _, change := range cl.Elements.Removed {
 			if change.AsIs != nil {
-				desc := ""
-				if change.AsIs.Description != "" {
-					desc = fmt.Sprintf(" _{%s}_", change.AsIs.Description)
-				}
-				fmt.Fprintf(&sb, "- ~~**%s**~~ `[%s]` — %s%s\n",
-					change.ID, change.AsIs.Kind, change.AsIs.Title, desc)
+				sb.WriteString(syn.removedElement(change.ID, change.AsIs.Kind, change.AsIs.Title, change.AsIs.Description))
 			}
 		}
 		sb.WriteString("\n")
 	}
-
-	// Changed elements
-	if cl.Elements.CountChanged() > 0 {
-		fmt.Fprintf(&sb, "### Changed (%d elements)\n", cl.Elements.CountChanged())
+	if n := cl.Elements.CountChanged(); n > 0 {
+		fmt.Fprintf(&sb, "%sChanged (%d elements)\n", syn.h3, n)
 		for _, change := range cl.Elements.Changed {
 			if change.AsIs != nil && change.ToBe != nil {
-				fmt.Fprintf(&sb, "- **%s** — ", change.ID)
-				changes := renderElementChanges(*change.AsIs, *change.ToBe)
-				sb.WriteString(changes)
-				sb.WriteString("\n")
+				sb.WriteString(syn.changedElement(change.ID, renderElementChanges(*change.AsIs, *change.ToBe)))
 			}
 		}
 		sb.WriteString("\n")
 	}
-
-	// Added relationships
-	if cl.Relationships.CountAddedRelationships() > 0 {
-		fmt.Fprintf(&sb, "### New Relationships (%d)\n", cl.Relationships.CountAddedRelationships())
+	if n := cl.Relationships.CountAddedRelationships(); n > 0 {
+		fmt.Fprintf(&sb, "%sNew Relationships (%d)\n", syn.h3, n)
 		for _, change := range cl.Relationships.Added {
 			label := ""
 			if change.ToBe != nil && change.ToBe.Label != "" {
 				label = fmt.Sprintf(" (%s)", change.ToBe.Label)
 			}
-			fmt.Fprintf(&sb, "- %s → %s%s\n", change.From, change.To, label)
+			sb.WriteString(syn.addedRelationship(change.From, change.To, label))
 		}
 		sb.WriteString("\n")
 	}
-
-	// Removed relationships
-	if cl.Relationships.CountRemovedRelationships() > 0 {
-		fmt.Fprintf(&sb, "### Removed Relationships (%d)\n", cl.Relationships.CountRemovedRelationships())
+	if n := cl.Relationships.CountRemovedRelationships(); n > 0 {
+		fmt.Fprintf(&sb, "%sRemoved Relationships (%d)\n", syn.h3, n)
 		for _, change := range cl.Relationships.Removed {
 			label := ""
 			if change.AsIs != nil && change.AsIs.Label != "" {
 				label = fmt.Sprintf(" (%s)", change.AsIs.Label)
 			}
-			fmt.Fprintf(&sb, "- ~~%s → %s~~%s\n", change.From, change.To, label)
+			sb.WriteString(syn.removedRelationship(change.From, change.To, label))
 		}
 		sb.WriteString("\n")
 	}
@@ -105,105 +111,47 @@ func RenderMarkdown(cl *Changelog) string {
 		cl.Relationships.CountRemovedRelationships() == 0 {
 		sb.WriteString("No architectural changes detected.\n")
 	}
-
 	return sb.String()
+}
+
+// changelogDateRange is the title of the changelog: the two refs, with their
+// dates if both are known.
+func changelogDateRange(cl *Changelog) string {
+	if !cl.From.Date.IsZero() && !cl.To.Date.IsZero() {
+		return fmt.Sprintf("%s → %s (%s → %s)",
+			cl.From.Ref, cl.To.Ref,
+			cl.From.Date.Format(dateLayout),
+			cl.To.Date.Format(dateLayout))
+	}
+	return fmt.Sprintf("%s → %s", cl.From.Ref, cl.To.Ref)
 }
 
 // RenderAsciiDoc renders the changelog as AsciiDoc
 func RenderAsciiDoc(cl *Changelog) string {
-	var sb strings.Builder
-
-	sb.WriteString("= Architecture Changelog\n\n")
-
-	// Title with date range
-	dateRange := fmt.Sprintf("%s → %s", cl.From.Ref, cl.To.Ref)
-	if !cl.From.Date.IsZero() && !cl.To.Date.IsZero() {
-		dateRange = fmt.Sprintf("%s → %s (%s → %s)",
-			cl.From.Ref, cl.To.Ref,
-			cl.From.Date.Format(dateLayout),
-			cl.To.Date.Format(dateLayout))
-	}
-	fmt.Fprintf(&sb, "== %s\n\n", dateRange)
-
-	// Added elements
-	if cl.Elements.CountAdded() > 0 {
-		fmt.Fprintf(&sb, "=== Added (%d elements)\n", cl.Elements.CountAdded())
-		for _, change := range cl.Elements.Added {
-			if change.ToBe != nil {
-				desc := ""
-				if change.ToBe.Description != "" {
-					desc = fmt.Sprintf(": %s", change.ToBe.Description)
-				}
-				fmt.Fprintf(&sb, "* *%s* `[%s]` – %s%s\n",
-					change.ID, change.ToBe.Kind, change.ToBe.Title, desc)
+	return renderChangelog(cl, changelogSyntax{
+		title: "= Architecture Changelog\n\n",
+		h2:    "== ",
+		h3:    "=== ",
+		addedElement: func(id, kind, title, desc string) string {
+			if desc != "" {
+				desc = fmt.Sprintf(": %s", desc)
 			}
-		}
-		sb.WriteString("\n")
-	}
-
-	// Removed elements
-	if cl.Elements.CountRemoved() > 0 {
-		fmt.Fprintf(&sb, "=== Removed (%d elements)\n", cl.Elements.CountRemoved())
-		for _, change := range cl.Elements.Removed {
-			if change.AsIs != nil {
-				desc := ""
-				if change.AsIs.Description != "" {
-					desc = fmt.Sprintf(": %s", change.AsIs.Description)
-				}
-				fmt.Fprintf(&sb, "* [line-through]#*%s* `[%s]` – %s#%s\n",
-					change.ID, change.AsIs.Kind, change.AsIs.Title, desc)
+			return fmt.Sprintf("* *%s* `[%s]` – %s%s\n", id, kind, title, desc)
+		},
+		removedElement: func(id, kind, title, desc string) string {
+			if desc != "" {
+				desc = fmt.Sprintf(": %s", desc)
 			}
-		}
-		sb.WriteString("\n")
-	}
-
-	// Changed elements
-	if cl.Elements.CountChanged() > 0 {
-		fmt.Fprintf(&sb, "=== Changed (%d elements)\n", cl.Elements.CountChanged())
-		for _, change := range cl.Elements.Changed {
-			if change.AsIs != nil && change.ToBe != nil {
-				fmt.Fprintf(&sb, "* *%s* – ", change.ID)
-				changes := renderElementChanges(*change.AsIs, *change.ToBe)
-				sb.WriteString(changes)
-				sb.WriteString("\n")
-			}
-		}
-		sb.WriteString("\n")
-	}
-
-	// Added relationships
-	if cl.Relationships.CountAddedRelationships() > 0 {
-		fmt.Fprintf(&sb, "=== New Relationships (%d)\n", cl.Relationships.CountAddedRelationships())
-		for _, change := range cl.Relationships.Added {
-			label := ""
-			if change.ToBe != nil && change.ToBe.Label != "" {
-				label = fmt.Sprintf(" (%s)", change.ToBe.Label)
-			}
-			fmt.Fprintf(&sb, "* %s → %s%s\n", change.From, change.To, label)
-		}
-		sb.WriteString("\n")
-	}
-
-	// Removed relationships
-	if cl.Relationships.CountRemovedRelationships() > 0 {
-		fmt.Fprintf(&sb, "=== Removed Relationships (%d)\n", cl.Relationships.CountRemovedRelationships())
-		for _, change := range cl.Relationships.Removed {
-			label := ""
-			if change.AsIs != nil && change.AsIs.Label != "" {
-				label = fmt.Sprintf(" (%s)", change.AsIs.Label)
-			}
-			fmt.Fprintf(&sb, "* [line-through]#%s → %s#%s\n", change.From, change.To, label)
-		}
-		sb.WriteString("\n")
-	}
-
-	if cl.Elements.CountAdded() == 0 && cl.Elements.CountRemoved() == 0 &&
-		cl.Elements.CountChanged() == 0 && cl.Relationships.CountAddedRelationships() == 0 &&
-		cl.Relationships.CountRemovedRelationships() == 0 {
-		sb.WriteString("No architectural changes detected.\n")
-	}
-
-	return sb.String()
+			return fmt.Sprintf("* [line-through]#*%s* `[%s]` – %s#%s\n", id, kind, title, desc)
+		},
+		changedElement: func(id, changes string) string { return fmt.Sprintf("* *%s* – %s\n", id, changes) },
+		addedRelationship: func(from, to, label string) string {
+			return fmt.Sprintf("* %s → %s%s\n", from, to, label)
+		},
+		removedRelationship: func(from, to, label string) string {
+			return fmt.Sprintf("* [line-through]#%s → %s#%s\n", from, to, label)
+		},
+	})
 }
 
 // RenderJSON renders the changelog as JSON
