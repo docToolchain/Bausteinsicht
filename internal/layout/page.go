@@ -20,7 +20,7 @@ type Options struct {
 	Algorithm      string // "hierarchical" (default; the only one)
 	RankDir        string // "TB" (top-to-bottom, default) or "LR" (left-to-right)
 	PreservePinned bool   // leave elements marked bausteinsicht-pinned=true (and what is inside them) alone
-	View           string // lay out only the page with this ID; empty means every page
+	View           string // lay out only the page of this view (its key, or the page ID "view-<key>"); empty means every page
 }
 
 // Report says what LayoutDocument did.
@@ -79,7 +79,7 @@ func LayoutDocument(doc *drawio.Document, opts Options) (Report, error) {
 	var report Report
 	found := false
 	for _, page := range doc.Pages() {
-		if opts.View != "" && page.ID() != opts.View {
+		if opts.View != "" && !isPageOfView(page, opts.View) {
 			continue
 		}
 		found = true
@@ -91,9 +91,32 @@ func LayoutDocument(doc *drawio.Document, opts Options) (Report, error) {
 		report.Pinned += pinned
 	}
 	if opts.View != "" && !found {
-		return report, fmt.Errorf("page %q not found in the diagram", opts.View)
+		return report, fmt.Errorf("view %q not found in the diagram; views: %s", opts.View, viewKeysOf(doc))
 	}
 	return report, nil
+}
+
+// viewPagePrefix starts the ID of the page of a view ("view-<key>").
+const viewPagePrefix = "view-"
+
+// isPageOfView reports whether the page is the one of the view that is named
+// by its key or by the ID of its page.
+func isPageOfView(page *drawio.Page, view string) bool {
+	return page.ID() == viewPagePrefix+view || page.ID() == view
+}
+
+// viewKeysOf lists the keys of the views that the diagram has a page for.
+func viewKeysOf(doc *drawio.Document) string {
+	var keys []string
+	for _, page := range doc.Pages() {
+		if key, ok := strings.CutPrefix(page.ID(), viewPagePrefix); ok {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		return "(none)"
+	}
+	return strings.Join(keys, ", ")
 }
 
 // layoutPage lays out one page and returns the number of positioned and of
