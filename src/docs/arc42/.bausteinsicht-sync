@@ -1,8 +1,9 @@
 {
-  "checksum": "sha256:170275138ae5c5befa5cc653525d26f4c79dd452617e551113dc16c6840869a9",
-  "timestamp": "2026-10-28T12:38:03Z",
-  "model_hash": "sha256:29362f8f2a4e796ca7e830b5fce52a681f7353397e4427b4baddccbf77790587",
-  "drawio_hash": "sha256:e7cdf2972f89159fa164e0d2d47fb9d18c76aae34cb3888f12e69189d23b8fab",
+  "checksum": "sha256:9e04402dfece10a46ab0ec211165bf756b9e7ccd54d2d17adc75f107a1bc9735",
+  "timestamp": "2026-11-29T15:18:49Z",
+  "model_file": "architecture.jsonc",
+  "model_hash": "sha256:7279b7f1879b3b022dc0293dc3c45ea14c56f5f23d223771d2f8d28ee240dd40",
+  "drawio_hash": "sha256:73897b46e3eddbd923bc956d542fa332cc44a6ae8068aa7568dd26e8d57b7538",
   "elements": {
     "architect": {
       "title": "Software Architect",
@@ -158,6 +159,26 @@
       "technology": "Go",
       "kind": "container"
     },
+    "bausteinsicht.group-analysis": {
+      "title": "Analysis and Governance",
+      "description": "Dependency graph, health score, stale elements, constraints, search and metric overlays",
+      "kind": "container"
+    },
+    "bausteinsicht.group-core": {
+      "title": "Core",
+      "description": "CLI (the commands the developer runs), model, sync engine, draw.io handling, watcher, template: the loop that keeps model and diagram together",
+      "kind": "container"
+    },
+    "bausteinsicht.group-evolution": {
+      "title": "Evolution and Tooling",
+      "description": "Changelog, diff, snapshots, workspaces, JSON Schema and auto-layout",
+      "kind": "container"
+    },
+    "bausteinsicht.group-io": {
+      "title": "Import and Export",
+      "description": "Images, text diagrams, tables, DSL import and export, and the language server",
+      "kind": "container"
+    },
     "bausteinsicht.health": {
       "title": "Health",
       "description": "Architecture health scoring — completeness, conformance, and complexity",
@@ -250,7 +271,7 @@
     },
     "bausteinsicht.search": {
       "title": "Search",
-      "description": "Element and relationship search with filtering and pattern matching",
+      "description": "Case-insensitive substring search over elements, relationships and views, with a type filter",
       "technology": "Go",
       "kind": "container"
     },
@@ -262,7 +283,7 @@
     },
     "bausteinsicht.search.results": {
       "title": "Result Types",
-      "description": "Options, Result and Response DTOs that form the JSON output of the find command",
+      "description": "Response and Result DTOs that the find command serialises as JSON, plus the Options that configure search.Run",
       "technology": "Go",
       "kind": "component"
     },
@@ -378,548 +399,583 @@
   },
   "relationships": [
     {
+      "from": "drawio_app",
+      "to": "bausteinsicht.group-core",
+      "index": 0,
+      "label": "reads, writes",
+      "kind": "uses"
+    },
+    {
+      "from": "ide",
+      "to": "bausteinsicht.group-core",
+      "index": 1,
+      "label": "validates",
+      "kind": "uses"
+    },
+    {
+      "from": "bausteinsicht.group-core",
+      "to": "bausteinsicht.group-io",
+      "index": 2,
+      "label": "model and sync used by",
+      "kind": "uses"
+    },
+    {
+      "from": "bausteinsicht.group-core",
+      "to": "bausteinsicht.group-analysis",
+      "index": 3,
+      "label": "model used by",
+      "kind": "uses"
+    },
+    {
+      "from": "bausteinsicht.group-core",
+      "to": "bausteinsicht.group-evolution",
+      "index": 4,
+      "label": "model and layout used by",
+      "kind": "uses"
+    },
+    {
       "from": "developer",
       "to": "bausteinsicht.cli",
-      "index": 0,
+      "index": 5,
       "label": "runs commands",
       "kind": "uses"
     },
     {
       "from": "developer",
       "to": "ide",
-      "index": 1,
+      "index": 6,
       "label": "edits JSONC",
       "kind": "uses"
     },
     {
       "from": "developer",
       "to": "drawio_app",
-      "index": 2,
+      "index": 7,
       "label": "edits diagrams",
       "kind": "uses"
     },
     {
       "from": "ide",
       "to": "bausteinsicht.model",
-      "index": 3,
+      "index": 8,
       "label": "JSON Schema validation",
       "kind": "uses"
     },
     {
       "from": "drawio_app",
       "to": "bausteinsicht.drawio.document",
-      "index": 4,
+      "index": 9,
       "label": "modifies .drawio file",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.model.loader",
-      "index": 5,
+      "index": 10,
       "label": "loads/saves JSONC",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.model.validate",
-      "index": 6,
+      "index": 11,
       "label": "validates model",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.sync.engine",
-      "index": 7,
+      "index": 12,
       "label": "triggers sync",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.watcher",
-      "index": 8,
+      "index": 13,
       "label": "starts watch mode",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.diagram",
-      "index": 9,
+      "index": 14,
       "label": "exports Mermaid diagrams",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.export",
-      "index": 10,
+      "index": 15,
       "label": "triggers export",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.importer",
-      "index": 11,
+      "index": 16,
       "label": "imports models",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.exporter",
-      "index": 12,
+      "index": 17,
       "label": "exports DSL",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.table",
-      "index": 13,
+      "index": 18,
       "label": "exports tables",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.search",
-      "index": 14,
-      "label": "searches elements",
+      "index": 19,
+      "label": "searches elements, relationships and views",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.constraints",
-      "index": 15,
+      "index": 20,
       "label": "validates constraints",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.lsp",
-      "index": 16,
+      "index": 21,
       "label": "starts language server",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.changelog",
-      "index": 17,
+      "index": 22,
       "label": "triggers changelog generation",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.diff",
-      "index": 18,
+      "index": 23,
       "label": "triggers as-is/to-be diff",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.graph",
-      "index": 19,
+      "index": 24,
       "label": "triggers graph analysis",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.health",
-      "index": 20,
+      "index": 25,
       "label": "triggers health scoring",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.layout",
-      "index": 21,
+      "index": 26,
       "label": "triggers auto-layout",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.overlay",
-      "index": 22,
+      "index": 27,
       "label": "triggers overlay apply/remove",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.schema",
-      "index": 23,
+      "index": 28,
       "label": "triggers schema generation",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.snapshot",
-      "index": 24,
+      "index": 29,
       "label": "manages snapshots",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.stale",
-      "index": 25,
+      "index": 30,
       "label": "triggers stale-element detection",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.template",
-      "index": 26,
+      "index": 31,
       "label": "generates draw.io templates",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.cli",
       "to": "bausteinsicht.workspace",
-      "index": 27,
+      "index": 32,
       "label": "loads/merges workspace config",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.engine",
       "to": "bausteinsicht.sync.diff",
-      "index": 28,
+      "index": 33,
       "label": "detects changes",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.engine",
       "to": "bausteinsicht.sync.forward",
-      "index": 29,
+      "index": 34,
       "label": "model to drawio",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.engine",
       "to": "bausteinsicht.sync.reverse",
-      "index": 30,
+      "index": 35,
       "label": "drawio to model",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.engine",
       "to": "bausteinsicht.sync.state",
-      "index": 31,
+      "index": 36,
       "label": "loads/saves state",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.engine",
       "to": "bausteinsicht.sync.conflict",
-      "index": 32,
+      "index": 37,
       "label": "resolves conflicts",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.forward",
       "to": "bausteinsicht.drawio.element",
-      "index": 33,
+      "index": 38,
       "label": "creates/updates elements",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.forward",
       "to": "bausteinsicht.drawio.connector",
-      "index": 34,
+      "index": 39,
       "label": "creates/updates connectors",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.sync.reverse",
       "to": "bausteinsicht.model.patch",
-      "index": 35,
+      "index": 40,
       "label": "comment-preserving updates",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.drawio.element",
       "to": "bausteinsicht.drawio.label",
-      "index": 36,
+      "index": 41,
       "label": "generates labels",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.drawio.element",
       "to": "bausteinsicht.drawio.template",
-      "index": 37,
+      "index": 42,
       "label": "looks up styles",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.drawio.element",
       "to": "bausteinsicht.drawio.document",
-      "index": 38,
+      "index": 43,
       "label": "modifies pages",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.drawio.connector",
       "to": "bausteinsicht.drawio.document",
-      "index": 39,
+      "index": 44,
       "label": "modifies pages",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.model.loader",
       "to": "bausteinsicht.model.resolve",
-      "index": 40,
+      "index": 45,
       "label": "resolves element IDs",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.model.loader",
       "to": "bausteinsicht.model.types",
-      "index": 41,
+      "index": 46,
       "label": "populates structs",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.model.validate",
       "to": "bausteinsicht.model.types",
-      "index": 42,
+      "index": 47,
       "label": "reads model structs",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.model.validate",
       "to": "bausteinsicht.model.resolve",
-      "index": 43,
+      "index": 48,
       "label": "resolves patterns",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.model.patch",
       "to": "bausteinsicht.model.types",
-      "index": 44,
+      "index": 49,
       "label": "reads model structs",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.watcher",
       "to": "bausteinsicht.sync.engine",
-      "index": 45,
+      "index": 50,
       "label": "triggers on file change",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.export",
       "to": "bausteinsicht.drawio.document",
-      "index": 46,
+      "index": 51,
       "label": "reads diagram pages",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.diagram",
       "to": "bausteinsicht.model",
-      "index": 47,
+      "index": 52,
       "label": "reads model for export",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.diagram.mermaid_c4",
       "to": "bausteinsicht.model.types",
-      "index": 48,
+      "index": 53,
       "label": "renders elements",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.diagram.markdown",
       "to": "bausteinsicht.diagram.mermaid_c4",
-      "index": 49,
+      "index": 54,
       "label": "wraps diagrams",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.importer",
       "to": "bausteinsicht.model",
-      "index": 50,
+      "index": 55,
       "label": "populates model",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.importer.structurizr",
       "to": "bausteinsicht.model.types",
-      "index": 51,
+      "index": 56,
       "label": "creates elements",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.importer.likec4",
       "to": "bausteinsicht.model.types",
-      "index": 52,
+      "index": 57,
       "label": "creates elements",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.exporter.structurizr",
       "to": "bausteinsicht.model",
-      "index": 53,
+      "index": 58,
       "label": "reads model",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.search",
       "to": "bausteinsicht.model",
-      "index": 54,
-      "label": "searches elements",
+      "index": 59,
+      "label": "reads elements, relationships and views",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.search",
       "to": "bausteinsicht.model.resolve",
-      "index": 55,
-      "label": "resolves patterns",
+      "index": 60,
+      "label": "flattens model elements",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.table",
       "to": "bausteinsicht.model",
-      "index": 56,
+      "index": 61,
       "label": "reads model",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.table",
       "to": "bausteinsicht.diagram",
-      "index": 57,
+      "index": 62,
       "label": "optionally uses diagrams",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.constraints",
       "to": "bausteinsicht.model",
-      "index": 58,
+      "index": 63,
       "label": "validates model",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.constraints",
       "to": "bausteinsicht.model.validate",
-      "index": 59,
+      "index": 64,
       "label": "extends validation",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.lsp",
       "to": "bausteinsicht.model",
-      "index": 60,
+      "index": 65,
       "label": "indexes for completion",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.changelog",
       "to": "bausteinsicht.diff",
-      "index": 61,
+      "index": 66,
       "label": "computes as-is/to-be delta per ref",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.changelog",
       "to": "bausteinsicht.model",
-      "index": 62,
+      "index": 67,
       "label": "loads model at each git ref",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.diff",
       "to": "bausteinsicht.model",
-      "index": 63,
+      "index": 68,
       "label": "reads as-is/to-be sections",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.graph",
       "to": "bausteinsicht.model",
-      "index": 64,
+      "index": 69,
       "label": "reads elements and relationships",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.health",
       "to": "bausteinsicht.model",
-      "index": 65,
+      "index": 70,
       "label": "reads elements for scoring",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.layout",
       "to": "bausteinsicht.drawio",
-      "index": 66,
+      "index": 71,
       "label": "writes computed positions",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.layout",
       "to": "bausteinsicht.model",
-      "index": 67,
+      "index": 72,
       "label": "reads element hierarchy",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.schema",
       "to": "bausteinsicht.model",
-      "index": 68,
+      "index": 73,
       "label": "reflects Go struct types",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.snapshot",
       "to": "bausteinsicht.model",
-      "index": 69,
+      "index": 74,
       "label": "serializes/restores model state",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.stale",
       "to": "bausteinsicht.drawio",
-      "index": 70,
+      "index": 75,
       "label": "reads/writes risk-color marking",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.stale",
       "to": "bausteinsicht.model",
-      "index": 71,
+      "index": 76,
       "label": "reads status/ADR metadata",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.stale",
       "to": "bausteinsicht.overlay",
-      "index": 72,
+      "index": 77,
       "label": "reuses heatmap color scale",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.template",
       "to": "bausteinsicht.drawio",
-      "index": 73,
+      "index": 78,
       "label": "generates template shapes/styles",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.template",
       "to": "bausteinsicht.model",
-      "index": 74,
+      "index": 79,
       "label": "reads element kind specification",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.workspace",
       "to": "bausteinsicht.model",
-      "index": 75,
+      "index": 80,
       "label": "merges multiple models",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.search.engine",
       "to": "bausteinsicht.search.scorer",
-      "index": 76,
+      "index": 81,
       "label": "scores candidates",
       "kind": "uses"
     },
     {
       "from": "bausteinsicht.search.engine",
       "to": "bausteinsicht.search.results",
-      "index": 77,
+      "index": 82,
       "label": "builds ranked response",
       "kind": "uses"
     }
@@ -950,6 +1006,10 @@
     "bausteinsicht.exporter": true,
     "bausteinsicht.exporter.structurizr": true,
     "bausteinsicht.graph": true,
+    "bausteinsicht.group-analysis": true,
+    "bausteinsicht.group-core": true,
+    "bausteinsicht.group-evolution": true,
+    "bausteinsicht.group-io": true,
     "bausteinsicht.health": true,
     "bausteinsicht.importer": true,
     "bausteinsicht.importer.likec4": true,
