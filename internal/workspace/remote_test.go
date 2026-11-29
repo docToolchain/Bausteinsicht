@@ -534,3 +534,40 @@ func TestWriteFileAtomic(t *testing.T) {
 		t.Errorf("a temp file was left behind: %v", entries)
 	}
 }
+
+// The ranges of blockedNets, edge to edge: the first and the last address of
+// each is blocked, the address before and after it is not (unless the neighbour
+// is blocked by another rule).
+func TestBlockedNetsCoverTheirRangesExactly(t *testing.T) {
+	cases := []struct {
+		name          string
+		first, last   string
+		before, after string
+	}{
+		{"this network 0.0.0.0/8", "0.0.0.1", "0.255.255.255", "", "1.0.0.1"},
+		{"carrier-grade NAT 100.64.0.0/10", "100.64.0.0", "100.127.255.255", "100.63.255.255", "100.128.0.0"},
+		{"IETF protocol 192.0.0.0/24", "192.0.0.0", "192.0.0.255", "191.255.255.255", "192.0.1.0"},
+		{"TEST-NET-1 192.0.2.0/24", "192.0.2.0", "192.0.2.255", "192.0.1.255", "192.0.3.0"},
+		{"benchmarking 198.18.0.0/15", "198.18.0.0", "198.19.255.255", "198.17.255.255", "198.20.0.0"},
+		{"TEST-NET-2 198.51.100.0/24", "198.51.100.0", "198.51.100.255", "198.51.99.255", "198.51.101.0"},
+		{"TEST-NET-3 203.0.113.0/24", "203.0.113.0", "203.0.113.255", "203.0.112.255", "203.0.114.0"},
+		{"reserved 240.0.0.0/4", "240.0.0.0", "255.255.255.254", "", ""},
+		{"NAT64 64:ff9b::/96", "64:ff9b::", "64:ff9b::ffff:ffff", "64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff", "64:ff9b::1:0:0"},
+		{"documentation 2001:db8::/32", "2001:db8::", "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff", "2001:db7:ffff:ffff:ffff:ffff:ffff:ffff", "2001:db9::"},
+	}
+	for _, c := range cases {
+		for _, in := range []string{c.first, c.last} {
+			if !blockedIP(net.ParseIP(in)) {
+				t.Errorf("%s: %s must be blocked", c.name, in)
+			}
+		}
+		for _, out := range []string{c.before, c.after} {
+			if out != "" && blockedIP(net.ParseIP(out)) {
+				t.Errorf("%s: %s must not be blocked", c.name, out)
+			}
+		}
+	}
+	if len(blockedNets) != len(cases) {
+		t.Errorf("blockedNets has %d ranges, this test knows %d", len(blockedNets), len(cases))
+	}
+}
