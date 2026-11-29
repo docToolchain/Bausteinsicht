@@ -93,35 +93,9 @@ func runImport(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	var (
-		resultModel *model.BausteinsichtModel
-		warnings    []string
-	)
-
-	switch from {
-	case "structurizr":
-		r, err := structurizr.Import(inputPath)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("import failed: %w", err), 1)
-		}
-		resultModel, warnings = r.Model, r.Warnings
-	case "likec4":
-		r, err := likec4.Import(inputPath)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("import failed: %w", err), 1)
-		}
-		resultModel, warnings = r.Model, r.Warnings
-	case "xmi":
-		kindMapStr, _ := cmd.Flags().GetString("kind-map")
-		kindMap, err := xmi.ParseKindMap(kindMapStr)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("--kind-map: %w", err), 1)
-		}
-		r, err := xmi.Import(inputPath, kindMap)
-		if err != nil {
-			return exitWithCode(err, 1)
-		}
-		resultModel, warnings = r.Model, r.Warnings
+	resultModel, warnings, err := importModel(cmd, from, inputPath)
+	if err != nil {
+		return err
 	}
 
 	// A file in another format (or without any model) imports as an empty model;
@@ -135,39 +109,25 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return exitWithCode(fmt.Errorf("encoding model: %w", err), 1)
 	}
 
+	if dryRun {
+		return printImportDryRun(cmd, data, warnings)
+	}
+
 	// The directory exists before the template is created in it; a dry run
 	// writes nothing, so it does not create it.
-	if !dryRun {
-		if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
-			return exitWithCode(fmt.Errorf("creating output directory: %w", err), 1)
-		}
+	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
+		return exitWithCode(fmt.Errorf("creating output directory: %w", err), 1)
 	}
 
 	// The template is created first and exclusively: an import that overlaps
 	// with another one in the directory, or a dangling link, is refused before
 	// the model is written. A failing model write takes the template back.
 	templateWritten := false
-	if genTemplate && !dryRun {
-		xml := template.NewGenerator(resultModel.Specification, "default").Generate()
-		if err := createFileExclusively(templatePath, []byte(xml)); err != nil {
-			if errors.Is(err, fs.ErrExist) {
-				return exitWithCode(fmt.Errorf("template %q already exists — remove it or run generate-template with --output", templatePath), 2)
-			}
-			return exitWithCode(fmt.Errorf("writing %s: %w", templatePath, err), 1)
-		}
-		templateWritten = true
-	}
-
-	if dryRun {
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(data)); err != nil {
+	if genTemplate {
+		if err := writeImportTemplate(templatePath, resultModel); err != nil {
 			return err
 		}
-		for _, w := range warnings {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "WARNING: %s\n", w); err != nil {
-				return err
-			}
-		}
-		return nil
+		templateWritten = true
 	}
 
 	if err := os.WriteFile(outputPath, append(data, '\n'), 0o644); err != nil {
@@ -181,6 +141,61 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return printImportSummaryJSON(cmd, resultModel, outputPath, warnings)
 	}
 	return printImportSummaryText(cmd, resultModel, outputPath, warnings, overwriting)
+}
+
+// importModel reads the file in the given format into a model, with the warnings.
+func importModel(cmd *cobra.Command, from, inputPath string) (*model.BausteinsichtModel, []string, error) {
+	switch from {
+	case "structurizr":
+		r, err := structurizr.Import(inputPath)
+		if err != nil {
+			return nil, nil, exitWithCode(fmt.Errorf("import failed: %w", err), 1)
+		}
+		return r.Model, r.Warnings, nil
+	case "likec4":
+		r, err := likec4.Import(inputPath)
+		if err != nil {
+			return nil, nil, exitWithCode(fmt.Errorf("import failed: %w", err), 1)
+		}
+		return r.Model, r.Warnings, nil
+	default: // xmi
+		kindMapStr, _ := cmd.Flags().GetString("kind-map")
+		kindMap, err := xmi.ParseKindMap(kindMapStr)
+		if err != nil {
+			return nil, nil, exitWithCode(fmt.Errorf("--kind-map: %w", err), 1)
+		}
+		r, err := xmi.Import(inputPath, kindMap)
+		if err != nil {
+			return nil, nil, exitWithCode(err, 1)
+		}
+		return r.Model, r.Warnings, nil
+	}
+}
+
+// printImportDryRun prints the model and the warnings instead of writing them.
+func printImportDryRun(cmd *cobra.Command, data []byte, warnings []string) error {
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(data)); err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "WARNING: %s\n", w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeImportTemplate creates the template of the imported model, and refuses
+// to replace an existing one.
+func writeImportTemplate(templatePath string, m *model.BausteinsichtModel) error {
+	xml := template.NewGenerator(m.Specification, "default").Generate()
+	if err := createFileExclusively(templatePath, []byte(xml)); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return exitWithCode(fmt.Errorf("template %q already exists — remove it or run generate-template with --output", templatePath), 2)
+		}
+		return exitWithCode(fmt.Errorf("writing %s: %w", templatePath, err), 1)
+	}
+	return nil
 }
 
 // printImportSummaryText prints the human-readable post-import summary:
