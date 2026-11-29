@@ -12,6 +12,7 @@ import (
 var fieldEnums = map[string][]string{
 	"Constraint.rule":       model.ConstraintRules,
 	"DecisionRecord.status": decisionStatuses(),
+	"ElementKind.c4":        model.C4Macros,
 }
 
 func decisionStatuses() []string {

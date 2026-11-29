@@ -1,5 +1,7 @@
 package model
 
+import "slices"
+
 // Element lifecycle status values
 const (
 	StatusProposed     = "proposed"
@@ -269,16 +271,19 @@ type ElementKind struct {
 	C4          string `json:"c4,omitempty"`
 }
 
+// C4Macros lists the C4 macro names accepted for ElementKind.C4 (BR-035). The
+// generated schema uses the same list, so the IDE and `validate` cannot drift
+// apart (#646).
+var C4Macros = []string{
+	"Person", "Person_Ext",
+	"System", "System_Ext", "SystemDb", "SystemDb_Ext", "SystemQueue", "SystemQueue_Ext",
+	"Container", "Container_Ext", "ContainerDb", "ContainerDb_Ext", "ContainerQueue", "ContainerQueue_Ext",
+	"Component", "Component_Ext", "ComponentDb", "ComponentDb_Ext", "ComponentQueue", "ComponentQueue_Ext",
+}
+
 // IsValidC4Macro reports whether name is a C4 macro accepted for ElementKind.C4.
 func IsValidC4Macro(name string) bool {
-	switch name {
-	case "Person", "Person_Ext",
-		"System", "System_Ext", "SystemDb", "SystemDb_Ext", "SystemQueue", "SystemQueue_Ext",
-		"Container", "Container_Ext", "ContainerDb", "ContainerDb_Ext", "ContainerQueue", "ContainerQueue_Ext",
-		"Component", "Component_Ext", "ComponentDb", "ComponentDb_Ext", "ComponentQueue", "ComponentQueue_Ext":
-		return true
-	}
-	return false
+	return slices.Contains(C4Macros, name)
 }
 
 type RelationshipKind struct {

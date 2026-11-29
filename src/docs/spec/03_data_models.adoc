@@ -240,7 +240,7 @@ The model has these top-level sections. `specification`, `model`, `relationships
 | `c4`
 | string
 | no
-| Explicit C4 macro used by `export-diagram` (PlantUML/Mermaid), e.g. `"Person"`, `"System_Ext"`, `"ContainerDb"`. Allowed values: `Person`, `Person_Ext`, `System`, `System_Ext`, `SystemDb`, `SystemDb_Ext`, `SystemQueue`, `SystemQueue_Ext`, `Container`, `Container_Ext`, `ContainerDb`, `ContainerDb_Ext`, `ContainerQueue`, `ContainerQueue_Ext`, `Component`, `Component_Ext`, `ComponentDb`, `ComponentDb_Ext`, `ComponentQueue`, `ComponentQueue_Ext` (BR-035). Overrides the key- and notation-based inference.
+| Explicit C4 macro used by `export-diagram` (PlantUML/Mermaid), e.g. `"Person"`, `"System_Ext"`, `"ContainerDb"`. Allowed values: `Person`, `Person_Ext`, `System`, `System_Ext`, `SystemDb`, `SystemDb_Ext`, `SystemQueue`, `SystemQueue_Ext`, `Container`, `Container_Ext`, `ContainerDb`, `ContainerDb_Ext`, `ContainerQueue`, `ContainerQueue_Ext`, `Component`, `Component_Ext`, `ComponentDb`, `ComponentDb_Ext`, `ComponentQueue`, `ComponentQueue_Ext` (BR-035). The generated JSON schema lists the same values as the `enum` of this field, taken from the same list as `validate`, so the IDE completes them and flags a typo (#646). Overrides the key- and notation-based inference.
 |===
 
 Without `c4`, the macro is inferred from the kind key (`actor`, `person`, `system`, `external_system`, `container`, `ui`, `mobile`, `filestore`, `datastore`, `queue`, `component`) and then from the notation (for example `Person`/`Actor` → `Person`, `External System` → `System_Ext`). Kinds that match neither fall back to `System` with a warning — see the `export-diagram` command in link:02_cli_specification.html[02_cli_specification] (#633).
