@@ -38,12 +38,9 @@ func runSync(cmd *cobra.Command, _ []string) error {
 	relayout, _ := cmd.Flags().GetBool("relayout")
 
 	// Auto-detect model file.
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return err
 	}
 
 	// Derive drawio and state paths from model path.

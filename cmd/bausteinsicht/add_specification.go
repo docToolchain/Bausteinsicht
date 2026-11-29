@@ -186,12 +186,9 @@ func loadModelForSpecificationCmd(cmd *cobra.Command, key string) (*model.Bauste
 	}
 
 	modelPath, _ := cmd.Flags().GetString("model")
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return nil, "", nil, exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return nil, "", nil, err
 	}
 
 	// The caller changes the model and writes it back: hold the lock until it

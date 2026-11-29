@@ -28,12 +28,9 @@ func runEdit(cmd *cobra.Command, apply func(m *model.BausteinsichtModel) ([]mode
 	format, _ := cmd.Flags().GetString("format")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return err
 	}
 	unlock, err := lockModel(modelPath)
 	if err != nil {
