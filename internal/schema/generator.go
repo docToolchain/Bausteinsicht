@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
+	"github.com/docToolchain/Bausteinsicht/internal/workspace"
 )
 
 // fieldEnums lists the fixed values of string fields, keyed by "Type.field",
@@ -13,6 +14,7 @@ var fieldEnums = map[string][]string{
 	"Constraint.rule":       model.ConstraintRules,
 	"DecisionRecord.status": decisionStatuses(),
 	"ElementKind.c4":        model.C4Macros,
+	"WorkspaceView.layout":  workspace.Layouts,
 }
 
 func decisionStatuses() []string {
@@ -49,10 +51,22 @@ func NewGenerator() *Generator {
 
 // Generate generates JSON Schema for a given type
 func (g *Generator) Generate(v interface{}) *JSONSchema {
+	return g.GenerateWithInfo(v, "Bausteinsicht Model", "Architecture model in Bausteinsicht format")
+}
+
+// GenerateWorkspace generates the JSON Schema of the workspace configuration
+// (#806).
+func (g *Generator) GenerateWorkspace() *JSONSchema {
+	return g.GenerateWithInfo(workspace.Config{}, "Bausteinsicht Workspace", "Configuration of a multi-model workspace (workspace list, validate, merge, fetch)")
+}
+
+// GenerateWithInfo generates JSON Schema for a given type with its own title and
+// description.
+func (g *Generator) GenerateWithInfo(v interface{}, title, description string) *JSONSchema {
 	schema := &JSONSchema{
 		Schema:               "http://json-schema.org/draft-07/schema#",
-		Title:                "Bausteinsicht Model",
-		Description:          "Architecture model in Bausteinsicht format",
+		Title:                title,
+		Description:          description,
 		Type:                 "object",
 		Properties:           make(map[string]interface{}),
 		AdditionalProperties: false,
