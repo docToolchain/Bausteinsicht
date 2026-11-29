@@ -66,52 +66,72 @@ func MergeModels(loaded []LoadedModel) (*model.BausteinsichtModel, error) {
 	// Merge relationships, views, dynamic views, and constraints in one pass.
 	for _, lm := range loaded {
 		prefix := resolvePrefix(lm)
-
-		for _, rel := range lm.Model.Relationships {
-			remappedRel := rel
-			remappedRel.From = prefixElementID(rel.From, prefix)
-			remappedRel.To = prefixElementID(rel.To, prefix)
-			merged.Relationships = append(merged.Relationships, remappedRel)
+		mergeRelationships(lm, prefix, merged)
+		if err := mergeViews(lm, prefix, merged); err != nil {
+			return nil, err
 		}
-
-		for viewID, view := range lm.Model.Views {
-			remappedView := view
-			remappedView.Include = remapElementIDs(view.Include, prefix)
-			remappedView.Exclude = remapElementIDs(view.Exclude, prefix)
-			if view.Scope != "" {
-				remappedView.Scope = prefixElementID(view.Scope, prefix)
-			}
-			if _, taken := merged.Views[prefix+"_"+viewID]; taken {
-				return nil, collisionError("view", prefix+"_"+viewID)
-			}
-			merged.Views[prefix+"_"+viewID] = remappedView
-		}
-
-		for _, dv := range lm.Model.DynamicViews {
-			remappedDV := dv
-			// dv shares its Steps with the loaded model; remap a copy.
-			remappedDV.Steps = append([]model.SequenceStep(nil), dv.Steps...)
-			remappedDV.Key = prefix + "_" + dv.Key
-			for i := range remappedDV.Steps {
-				remappedDV.Steps[i].From = prefixElementID(remappedDV.Steps[i].From, prefix)
-				remappedDV.Steps[i].To = prefixElementID(remappedDV.Steps[i].To, prefix)
-			}
-			merged.DynamicViews = append(merged.DynamicViews, remappedDV)
-		}
-
-		for _, c := range lm.Model.Constraints {
-			// Selectors by element ID follow the prefix of the elements; by kind
-			// or tag they apply to the merged model as they are.
-			if c.From != "" {
-				c.From = prefixElementID(c.From, prefix)
-			}
-			if c.To != "" {
-				c.To = prefixElementID(c.To, prefix)
-			}
-			merged.Constraints = append(merged.Constraints, c)
-		}
+		mergeDynamicViews(lm, prefix, merged)
+		mergeConstraints(lm, prefix, merged)
 	}
 	return merged, nil
+}
+
+// mergeRelationships adds the relationships of lm with prefixed endpoints.
+func mergeRelationships(lm LoadedModel, prefix string, merged *model.BausteinsichtModel) {
+	for _, rel := range lm.Model.Relationships {
+		remappedRel := rel
+		remappedRel.From = prefixElementID(rel.From, prefix)
+		remappedRel.To = prefixElementID(rel.To, prefix)
+		merged.Relationships = append(merged.Relationships, remappedRel)
+	}
+}
+
+// mergeViews adds the views of lm under prefixed keys; two models that produce
+// the same key are an error.
+func mergeViews(lm LoadedModel, prefix string, merged *model.BausteinsichtModel) error {
+	for viewID, view := range lm.Model.Views {
+		remappedView := view
+		remappedView.Include = remapElementIDs(view.Include, prefix)
+		remappedView.Exclude = remapElementIDs(view.Exclude, prefix)
+		if view.Scope != "" {
+			remappedView.Scope = prefixElementID(view.Scope, prefix)
+		}
+		if _, taken := merged.Views[prefix+"_"+viewID]; taken {
+			return collisionError("view", prefix+"_"+viewID)
+		}
+		merged.Views[prefix+"_"+viewID] = remappedView
+	}
+	return nil
+}
+
+// mergeDynamicViews adds the dynamic views of lm with prefixed keys and steps.
+func mergeDynamicViews(lm LoadedModel, prefix string, merged *model.BausteinsichtModel) {
+	for _, dv := range lm.Model.DynamicViews {
+		remappedDV := dv
+		// dv shares its Steps with the loaded model; remap a copy.
+		remappedDV.Steps = append([]model.SequenceStep(nil), dv.Steps...)
+		remappedDV.Key = prefix + "_" + dv.Key
+		for i := range remappedDV.Steps {
+			remappedDV.Steps[i].From = prefixElementID(remappedDV.Steps[i].From, prefix)
+			remappedDV.Steps[i].To = prefixElementID(remappedDV.Steps[i].To, prefix)
+		}
+		merged.DynamicViews = append(merged.DynamicViews, remappedDV)
+	}
+}
+
+// mergeConstraints adds the constraints of lm. Selectors by element ID follow
+// the prefix of the elements; by kind or tag they apply to the merged model as
+// they are.
+func mergeConstraints(lm LoadedModel, prefix string, merged *model.BausteinsichtModel) {
+	for _, c := range lm.Model.Constraints {
+		if c.From != "" {
+			c.From = prefixElementID(c.From, prefix)
+		}
+		if c.To != "" {
+			c.To = prefixElementID(c.To, prefix)
+		}
+		merged.Constraints = append(merged.Constraints, c)
+	}
 }
 
 // prefixElementID adds a prefix to an element ID.

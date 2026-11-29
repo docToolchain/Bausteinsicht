@@ -2,6 +2,7 @@ package diagram
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,49 +34,52 @@ func applyTagFiltering(resolved []string, flat map[string]*model.Element, filter
 			// Element not found in flat map, skip it (shouldn't happen)
 			continue
 		}
-
-		// Check exclude tags: if ANY exclude-tag matches, skip
-		excluded := false
-		for _, excludeTag := range excludeTags {
-			for _, elemTag := range elem.Tags {
-				if elemTag == excludeTag {
-					excluded = true
-					break
-				}
-			}
-			if excluded {
-				break
-			}
-		}
-		if excluded {
+		// If ANY exclude-tag matches, skip.
+		if slices.ContainsFunc(excludeTags, func(t string) bool { return slices.Contains(elem.Tags, t) }) {
 			continue
 		}
-
-		// Check filter tags: if ANY filter-tags are specified, element must have ALL of them
-		if len(filterTags) > 0 {
-			hasAllFilterTags := true
-			for _, filterTag := range filterTags {
-				found := false
-				for _, elemTag := range elem.Tags {
-					if elemTag == filterTag {
-						found = true
-						break
-					}
-				}
-				if !found {
-					hasAllFilterTags = false
-					break
-				}
-			}
-			if !hasAllFilterTags {
-				continue
-			}
+		// If filter-tags are specified, the element must have ALL of them.
+		if slices.ContainsFunc(filterTags, func(t string) bool { return !slices.Contains(elem.Tags, t) }) {
+			continue
 		}
-
 		result = append(result, id)
 	}
 
 	return result
+}
+
+// viewForRender is a view with what the text renderers (DOT, D2) need: the
+// sorted IDs of its elements, the flattened model and the relationships between
+// the elements of the view.
+type viewForRender struct {
+	view     model.View
+	resolved []string
+	flat     map[string]*model.Element
+	rels     []relEntry
+}
+
+// prepareViewForRender resolves a view for a text renderer.
+func prepareViewForRender(m *model.BausteinsichtModel, viewKey string) (viewForRender, error) {
+	view, ok := m.Views[viewKey]
+	if !ok {
+		return viewForRender{}, fmt.Errorf("view %q not found", viewKey)
+	}
+	resolved, err := model.ResolveView(m, &view)
+	if err != nil {
+		return viewForRender{}, err
+	}
+	flat, _ := model.FlattenElements(m)
+	sort.Strings(resolved)
+
+	// Filter elements visible in this view
+	elemSet := make(map[string]bool, len(resolved))
+	for _, id := range resolved {
+		elemSet[id] = true
+	}
+	if view.Scope != "" {
+		elemSet[view.Scope] = true
+	}
+	return viewForRender{view: view, resolved: resolved, flat: flat, rels: filterRelationships(m.Relationships, elemSet, &m.Specification)}, nil
 }
 
 // FormatView renders a view as a C4 diagram in the given format.
