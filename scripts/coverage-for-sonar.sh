@@ -29,4 +29,13 @@ go tool covdata textfmt -i="$work/covdata" -o="$work/e2e.out"
 
 echo "==> merge"
 scripts/merge-coverage.sh "$work/unit.out" "$work/e2e.out" > "$out"
+# The three profiles stay available next to the merged one (the workflow keeps
+# them as an artifact), and the summary tells them apart.
+cp "$work/unit.out" "$out.unit"
+cp "$work/e2e.out" "$out.e2e"
+summary=$(scripts/coverage-summary.sh "$out.unit" "$out.e2e" "$out")
+echo "$summary"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  { echo "## Coverage"; echo; echo "$summary"; } >> "$GITHUB_STEP_SUMMARY"
+fi
 echo "wrote $out ($(wc -l < "$out") lines)"

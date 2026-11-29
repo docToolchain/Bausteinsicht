@@ -18,7 +18,7 @@ func TestMergeCoverage(t *testing.T) {
 		t.Skip("bash not available")
 	}
 	root := findModuleRoot(t)
-	data := filepath.Join(root, "e2e", "testdata", "coverage")
+	data := filepath.Join(root, "e2e", "testdata", "profiles")
 	cmd := exec.Command(bash, filepath.Join(root, "scripts", "merge-coverage.sh"), filepath.Join(data, "unit.cov"), filepath.Join(data, "e2e.cov"))
 	cmd.Dir = root
 	out, err := cmd.Output()
@@ -75,7 +75,7 @@ func TestCoverageSummary(t *testing.T) {
 		t.Skip("bash not available")
 	}
 	root := findModuleRoot(t)
-	data := filepath.Join(root, "e2e", "testdata", "coverage")
+	data := filepath.Join(root, "e2e", "testdata", "profiles")
 	merged := filepath.Join(t.TempDir(), "merged.out")
 	mergeCmd := exec.Command(bash, filepath.Join(root, "scripts", "merge-coverage.sh"), filepath.Join(data, "unit.cov"), filepath.Join(data, "e2e.cov"))
 	mergeCmd.Dir = root
