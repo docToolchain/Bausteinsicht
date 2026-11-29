@@ -29,8 +29,11 @@ echo "==> unit tests of scripts/test-report-generator"
 
 echo "==> e2e tests with an instrumented binary"
 go build -cover -o "$work/bausteinsicht-cover" ./cmd/bausteinsicht
+# The language server is a binary of its own, which the e2e tests talk to over stdio.
+go build -cover -o "$work/bausteinsicht-lsp-cover" ./cmd/bausteinsicht-lsp
 mkdir "$work/covdata"
-BAUSTEINSICHT_E2E_BIN="$work/bausteinsicht-cover" GOCOVERDIR="$work/covdata" go test ./e2e/ -count=1
+BAUSTEINSICHT_E2E_BIN="$work/bausteinsicht-cover" BAUSTEINSICHT_E2E_LSP_BIN="$work/bausteinsicht-lsp-cover" \
+  GOCOVERDIR="$work/covdata" go test ./e2e/ -count=1
 go tool covdata textfmt -i="$work/covdata" -o="$work/e2e.out"
 
 echo "==> merge"
