@@ -1,0 +1,21 @@
+goos: linux
+goarch: amd64
+pkg: p
+cpu: Test CPU
+,zbase.txt,,zsame.txt,,,
+,sec/op,CI,sec/op,CI,vs base,P
+NoAlloc-2,1.0110000000000001e-06,1%,9.885e-07,3%,-2.23%,p=0.030 n=6
+Steady-2,5.0115e-06,2%,5.055e-06,2%,~,p=0.310 n=6
+geomean,2.2509168132118995e-06,,2.2353674194637436e-06,,-0.69%,
+
+,zbase.txt,,zsame.txt,,,
+,B/op,CI,B/op,CI,vs base,P
+NoAlloc-2,0,0%,0,0%,~,p=1.000 n=6
+Steady-2,48,0%,48,0%,~,p=1.000 n=6
+geomean,,,,,+0.00%,
+
+,zbase.txt,,zsame.txt,,,
+,allocs/op,CI,allocs/op,CI,vs base,P
+NoAlloc-2,0,0%,0,0%,~,p=1.000 n=6
+Steady-2,3,0%,3,0%,~,p=1.000 n=6
+geomean,,,,,+0.00%,

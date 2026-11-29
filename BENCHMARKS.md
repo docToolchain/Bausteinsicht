@@ -12,9 +12,9 @@ go test ./internal/benchmarks -bench=. -benchmem -benchtime=5s
 
 This runs all benchmarks with memory allocation stats (`-benchmem`), executing each for at least 5 seconds to stabilize results.
 
-## Baseline Metrics (Linux 2.9GHz)
+## Reference Numbers (Linux 2.9GHz)
 
-Current baseline (from `benchmarks/main.txt`):
+Reference numbers of a developer machine (from `benchmarks/main.txt`). They show what the benchmarks measure and the order of magnitude; the CI job does **not** compare against them, because numbers of another machine say nothing about the CI runner (#653):
 
 | Benchmark | Time/op | Allocs/op | Notes |
 |-----------|---------|-----------|-------|
@@ -31,26 +31,33 @@ Current baseline (from `benchmarks/main.txt`):
 | FileRead (100 elems) | 1.8ms | 1,454 | Load from disk (I/O bound) |
 | ValidateAndFlatten (100 elems) | 263μs | 742 | Combined operation |
 
-**Hardware**: Intel Pentium G4400T @ 2.9GHz (devcontainer baseline)
+**Hardware**: Intel Pentium G4400T @ 2.9GHz (developer machine)
 
 **Go Version**: 1.26+ (from go.mod)
 
 ## CI Integration
 
-### On Every Push to Main
-- Run benchmarks with current code
-- Store results in `benchmarks/main.txt`
-- Automatically commit baseline updates (if changed)
+The workflow `.github/workflows/benchmarks.yml` ("Performance Benchmarks"):
 
 ### On Every PR
-- Run benchmarks
-- Compare against baseline from main
-- Flag regressions >5% in PR summary
-- **No block**: regressions are informational (allow merge with justification)
+- Runs the benchmarks of the base branch and of the PR **in the same job on the same runner, in turns** (3 rounds of 2 samples each, 6 samples per benchmark and side). There is no stored baseline.
+- Compares them with `benchstat -format csv`; `scripts/bench-compare.sh` decides on the result:
+  - benchstat marks a change only if it is statistically significant (p < 0.05); `~` means "no difference found".
+  - A significant change of **+5 % or more** (time, `B/op` or `allocs/op`) is a warning annotation and a row in the job summary.
+  - A significant change of **+25 % or more** is an error annotation and **fails the job**.
+  - Thresholds: `BENCH_WARN_PCT` and `BENCH_FAIL_PCT` in the workflow.
+  - A comparison that has no result at all fails the job (it never passes silently).
+- The check is **not required** for merging. A red check has to be looked at first: the annotation names the benchmark and the change for a regression, but the job can also be red because no comparison was produced (exit code 2, "no comparison") or an earlier step failed (build, benchmark run). Only a confirmed regression has to be explained: optimize it, or justify it in the PR ("Regression is acceptable because ..."); then the PR may be merged.
+
+### On Every Push to Main
+- Runs the benchmarks (3 rounds of 2 samples) and keeps the result as the artifact `benchmarks-<sha>` (90 days), as a history. Nothing is committed: `main` is protected, and a baseline from an earlier run would be from a different runner.
+
+### Why not a hard 5 % gate?
+Shared runners are noisy. Two runs of the same code, 6 samples each, showed ±26 % spread for `ModelLoad` and a geometric mean of **+10.7 %** for identical code. A 5 % gate on time would fail at random. `allocs/op` and `B/op` are deterministic (0 % spread), so a rise there is a reliable signal. The time threshold of 25 % together with benchstat's significance test catches real regressions and keeps false alarms rare; a red check can be re-run.
 
 ## Regression Interpretation
 
-A regression >5% indicates:
+A regression of 5 % or more (a warning) indicates:
 
 ### Likely Causes (Investigate)
 - Added complexity to hot path (e.g., extra validation loop)
@@ -58,13 +65,13 @@ A regression >5% indicates:
 - Missed optimization (e.g., allocation that could be pooled)
 
 ### False Positives (Common)
-- **Variance**: Benchmarks have ±3-5% variance due to system load; re-run locally to confirm
-- **Hardware differences**: CI machine may differ from dev machine
+- **Variance**: Benchmarks on a shared runner vary by 10-25 %; re-run the job and run locally to confirm
+- **Hardware differences**: the reference numbers above are from another machine than the CI runner
 - **Go GC variance**: Garbage collection timing can shift results ±10%
 
 ### Response Strategy
 
-If PR shows >5% regression:
+If a PR shows a warning or fails the check:
 
 1. **Run locally** — confirm on your machine:
    ```bash
@@ -131,7 +138,7 @@ Target runtimes per operation:
 | Table export | <100μs | ✅ 60μs |
 | File I/O | No hard SLO (system-dependent) | ℹ️ 1-2ms |
 
-All SLOs met on current baseline.
+All SLOs met on the reference numbers.
 
 ## Optimization Opportunities
 
@@ -149,14 +156,12 @@ All SLOs met on current baseline.
 GitHub Actions workflow (`.github/workflows/benchmarks.yml`) runs on every PR:
 
 ```
-1. Run benchmarks on PR branch
-2. Download baseline from main
-3. Run `benchstat` to compare
-4. Post summary (regression alert if >5%)
-5. Update baseline on main push
+1. Run the benchmarks of the base branch and of the PR in turns, on the same runner
+2. Run `benchstat -format csv` to compare the two
+3. scripts/bench-compare.sh: table in the job summary, warning from +5 %, failure from +25 %
 ```
 
-**Note**: This is informational only. Regressions are flagged but PRs can still merge with justification (performance is secondary to correctness).
+**Note**: The check is not required for merging: a red check means a significant regression that has to be explained, and the PR can still merge with a justification (performance is secondary to correctness). A green check means the benchmarks were compared and no large regression was found (see "CI Integration").
 
 ## Further Reading
 
