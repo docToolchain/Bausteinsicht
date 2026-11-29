@@ -109,35 +109,8 @@ func layoutPage(page *drawio.Page, opts Options) (positioned, pinned int) {
 		page.FitElementText(obj)
 	}
 	byID, top := readNodes(root)
-	edges := readEdges(page)
-
-	var place func(level []*node, isPage bool) (w, h float64)
-	place = func(level []*node, isPage bool) (float64, float64) {
-		movable := make([]*node, 0, len(level))
-		for _, n := range level {
-			if n.pinned && opts.PreservePinned {
-				pinned++
-				continue
-			}
-			movable = append(movable, n)
-		}
-		// Containers first: their size depends on what is inside them.
-		for _, n := range movable {
-			if len(n.children) > 0 {
-				cw, ch := place(n.children, false)
-				n.w = maxFloat(cw+2*containerPadX, minContainerW)
-				n.h = maxFloat(ch+containerHead+containerPadY, minContainerH)
-			}
-		}
-		originX, originY := containerPadX, containerHead
-		if isPage {
-			originX, originY = startX, startY
-		}
-		w, h := arrange(movable, levelEdges(movable, byID, edges), opts.RankDir, originX, originY)
-		positioned += len(movable)
-		return w, h
-	}
-	place(top, true)
+	pl := &pageLayout{byID: byID, edges: readEdges(page), opts: opts}
+	pl.place(top, true)
 
 	for _, n := range byID {
 		if !n.pinned || !opts.PreservePinned {
@@ -149,7 +122,51 @@ func layoutPage(page *drawio.Page, opts Options) (positioned, pinned int) {
 	// The connectors of opposite directions lose their separate routes with the
 	// waypoints; give them new ones for the new positions (#717).
 	page.SeparateOppositeConnectors()
-	return positioned, pinned
+	return pl.positioned, pl.pinned
+}
+
+// pageLayout is the state of laying out the nodes of one page, level by level.
+type pageLayout struct {
+	byID       map[string]*node
+	edges      []edge
+	opts       Options
+	positioned int
+	pinned     int
+}
+
+// place arranges one level of nodes (the page itself, or the children of a
+// container) and returns the size of the area they cover.
+func (pl *pageLayout) place(level []*node, isPage bool) (w, h float64) {
+	movable := pl.movable(level)
+	// Containers first: their size depends on what is inside them.
+	for _, n := range movable {
+		if len(n.children) > 0 {
+			cw, ch := pl.place(n.children, false)
+			n.w = maxFloat(cw+2*containerPadX, minContainerW)
+			n.h = maxFloat(ch+containerHead+containerPadY, minContainerH)
+		}
+	}
+	originX, originY := containerPadX, containerHead
+	if isPage {
+		originX, originY = startX, startY
+	}
+	w, h = arrange(movable, levelEdges(movable, pl.byID, pl.edges), pl.opts.RankDir, originX, originY)
+	pl.positioned += len(movable)
+	return w, h
+}
+
+// movable returns the nodes of a level that the layout may move, and counts the
+// pinned ones that it leaves where they are.
+func (pl *pageLayout) movable(level []*node) []*node {
+	movable := make([]*node, 0, len(level))
+	for _, n := range level {
+		if n.pinned && pl.opts.PreservePinned {
+			pl.pinned++
+			continue
+		}
+		movable = append(movable, n)
+	}
+	return movable
 }
 
 // readNodes collects the element cells of a page (objects with a
@@ -241,53 +258,69 @@ func arrange(nodes []*node, edges []edge, rankDir string, originX, originY float
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].id < nodes[j].id })
 	layers := orderLayers(assignLayers(nodes, edges), edges)
 
-	horizontal := rankDir == "LR"
-	// extent along the layer axis (rank) and across it (position in a layer)
-	rankSize := func(n *node) float64 {
-		if horizontal {
-			return n.w
-		}
-		return n.h
-	}
-	crossSize := func(n *node) float64 {
-		if horizontal {
-			return n.h
-		}
-		return n.w
-	}
-
+	ax := axes{horizontal: rankDir == "LR"}
 	layerCross := make([]float64, len(layers))
 	maxCross := 0.0
 	for i, layer := range layers {
-		for j, n := range layer {
-			if j > 0 {
-				layerCross[i] += nodeGap
-			}
-			layerCross[i] += crossSize(n)
-		}
+		layerCross[i] = ax.layerExtent(layer)
 		maxCross = maxFloat(maxCross, layerCross[i])
 	}
 
 	rank := 0.0
 	for i, layer := range layers {
-		rankMax := 0.0
-		cross := (maxCross - layerCross[i]) / 2
-		for _, n := range layer {
-			if horizontal {
-				n.x, n.y = originX+rank, originY+cross
-			} else {
-				n.x, n.y = originX+cross, originY+rank
-			}
-			cross += crossSize(n) + nodeGap
-			rankMax = maxFloat(rankMax, rankSize(n))
-		}
-		rank += rankMax + layerGap
+		rank += ax.placeLayer(layer, rank, (maxCross-layerCross[i])/2, originX, originY) + layerGap
 	}
 	rank -= layerGap
-	if horizontal {
+	if ax.horizontal {
 		return rank, maxCross
 	}
 	return maxCross, rank
+}
+
+// axes tells along which axis the layers run: the extent along it (rank) and
+// across it (the position in a layer) of a node depend on the direction.
+type axes struct{ horizontal bool }
+
+func (a axes) rankSize(n *node) float64 {
+	if a.horizontal {
+		return n.w
+	}
+	return n.h
+}
+
+func (a axes) crossSize(n *node) float64 {
+	if a.horizontal {
+		return n.h
+	}
+	return n.w
+}
+
+// layerExtent is the width of a layer across the rank axis: its nodes and the gaps.
+func (a axes) layerExtent(layer []*node) float64 {
+	extent := 0.0
+	for j, n := range layer {
+		if j > 0 {
+			extent += nodeGap
+		}
+		extent += a.crossSize(n)
+	}
+	return extent
+}
+
+// placeLayer positions the nodes of one layer at the given rank and offset
+// across it, and returns the extent of the layer along the rank axis.
+func (a axes) placeLayer(layer []*node, rank, cross, originX, originY float64) float64 {
+	rankMax := 0.0
+	for _, n := range layer {
+		if a.horizontal {
+			n.x, n.y = originX+rank, originY+cross
+		} else {
+			n.x, n.y = originX+cross, originY+rank
+		}
+		cross += a.crossSize(n) + nodeGap
+		rankMax = maxFloat(rankMax, a.rankSize(n))
+	}
+	return rankMax
 }
 
 // assignLayers puts every node on the layer after its latest predecessor
@@ -296,6 +329,35 @@ func arrange(nodes []*node, edges []edge, rankDir string, originX, originY float
 // still being walked is the one that closes the cycle. Because the walk starts
 // with the smallest ID, the result does not depend on the order of the cells.
 func assignLayers(nodes []*node, edges []edge) [][]*node {
+	preds := acyclicPredecessors(nodes, edges)
+
+	depth := make(map[string]int)
+	var depthOf func(id string) int
+	depthOf = func(id string) int {
+		if d, ok := depth[id]; ok {
+			return d
+		}
+		d := 0
+		for _, p := range preds[id] {
+			d = maxInt(d, depthOf(p)+1)
+		}
+		depth[id] = d
+		return d
+	}
+	maxDepth := 0
+	for _, n := range nodes {
+		maxDepth = maxInt(maxDepth, depthOf(n.id))
+	}
+	layers := make([][]*node, maxDepth+1)
+	for _, n := range nodes { // already sorted by ID
+		layers[depth[n.id]] = append(layers[depth[n.id]], n)
+	}
+	return layers
+}
+
+// acyclicPredecessors returns, for every node, the nodes with an edge to it
+// after the edges that close a cycle are dropped (see assignLayers).
+func acyclicPredecessors(nodes []*node, edges []edge) map[string][]string {
 	out := make(map[string][]string)
 	for _, e := range edges {
 		out[e.from] = append(out[e.from], e.to)
@@ -329,29 +391,7 @@ func assignLayers(nodes []*node, edges []edge) [][]*node {
 			walk(n.id)
 		}
 	}
-
-	depth := make(map[string]int)
-	var depthOf func(id string) int
-	depthOf = func(id string) int {
-		if d, ok := depth[id]; ok {
-			return d
-		}
-		d := 0
-		for _, p := range preds[id] {
-			d = maxInt(d, depthOf(p)+1)
-		}
-		depth[id] = d
-		return d
-	}
-	maxDepth := 0
-	for _, n := range nodes {
-		maxDepth = maxInt(maxDepth, depthOf(n.id))
-	}
-	layers := make([][]*node, maxDepth+1)
-	for _, n := range nodes { // already sorted by ID
-		layers[depth[n.id]] = append(layers[depth[n.id]], n)
-	}
-	return layers
+	return preds
 }
 
 // orderLayers reduces crossings with a few barycenter sweeps. Ties keep the ID
@@ -362,48 +402,59 @@ func orderLayers(layers [][]*node, edges []edge) [][]*node {
 		neighbours[e.from] = append(neighbours[e.from], e.to)
 		neighbours[e.to] = append(neighbours[e.to], e.from)
 	}
-	index := make(map[string]int)
-	reindex := func() {
-		for _, layer := range layers {
-			for i, n := range layer {
-				index[n.id] = i
-			}
-		}
-	}
-	reindex()
-	sweep := func(fixed, moving int) {
-		inFixed := make(map[string]bool)
-		for _, n := range layers[fixed] {
-			inFixed[n.id] = true
-		}
-		bary := make(map[string]float64)
-		for i, n := range layers[moving] {
-			sum, cnt := 0.0, 0
-			for _, nb := range neighbours[n.id] {
-				if inFixed[nb] {
-					sum += float64(index[nb])
-					cnt++
-				}
-			}
-			bary[n.id] = float64(i)
-			if cnt > 0 {
-				bary[n.id] = sum / float64(cnt)
-			}
-		}
-		sort.SliceStable(layers[moving], func(a, b int) bool {
-			return bary[layers[moving][a].id] < bary[layers[moving][b].id]
-		})
-		reindex()
-	}
+	s := &layerSweeper{layers: layers, neighbours: neighbours, index: make(map[string]int)}
+	s.reindex()
 	for pass := 0; pass < 2; pass++ {
 		for i := 1; i < len(layers); i++ {
-			sweep(i-1, i)
+			s.sweep(i-1, i)
 		}
 		for i := len(layers) - 2; i >= 0; i-- {
-			sweep(i+1, i)
+			s.sweep(i+1, i)
 		}
 	}
 	return layers
+}
+
+// layerSweeper holds the state of the barycenter sweeps of orderLayers.
+type layerSweeper struct {
+	layers     [][]*node
+	neighbours map[string][]string
+	index      map[string]int // position of every node in its layer
+}
+
+func (s *layerSweeper) reindex() {
+	for _, layer := range s.layers {
+		for i, n := range layer {
+			s.index[n.id] = i
+		}
+	}
+}
+
+// sweep orders the nodes of layer moving by the mean position of their
+// neighbours in the fixed layer; a node without neighbours keeps its place.
+func (s *layerSweeper) sweep(fixed, moving int) {
+	inFixed := make(map[string]bool)
+	for _, n := range s.layers[fixed] {
+		inFixed[n.id] = true
+	}
+	bary := make(map[string]float64)
+	for i, n := range s.layers[moving] {
+		bary[n.id] = float64(i)
+		sum, cnt := 0.0, 0
+		for _, nb := range s.neighbours[n.id] {
+			if inFixed[nb] {
+				sum += float64(s.index[nb])
+				cnt++
+			}
+		}
+		if cnt > 0 {
+			bary[n.id] = sum / float64(cnt)
+		}
+	}
+	sort.SliceStable(s.layers[moving], func(a, b int) bool {
+		return bary[s.layers[moving][a].id] < bary[s.layers[moving][b].id]
+	})
+	s.reindex()
 }
 
 // writeGeometry writes a node's position and size back to the cell. Nested
@@ -458,32 +509,7 @@ func maxInt(a, b int) int {
 // infoBoxGap. These cells carry no bausteinsicht_id, so the layout does not
 // treat them as elements (#772).
 func moveInfoBoxes(root *etree.Element) {
-	bottom := 0.0
-	var boxes []*etree.Element
-	for _, obj := range root.ChildElements() {
-		cell := obj
-		if obj.Tag == "object" {
-			cell = obj.SelectElement("mxCell")
-		}
-		if cell == nil || cell.SelectAttrValue("vertex", "") != "1" || cell.SelectAttrValue("parent", "") != "1" {
-			continue
-		}
-		geom := cell.SelectElement("mxGeometry")
-		if geom == nil {
-			continue
-		}
-		id := obj.SelectAttrValue("id", "")
-		if strings.HasPrefix(id, "metadata-") || strings.HasPrefix(id, "legend-") {
-			boxes = append(boxes, geom)
-			continue
-		}
-		if strings.HasPrefix(id, "doclink-view-") {
-			continue
-		}
-		if b := number(geom, "y") + number(geom, "height"); b > bottom {
-			bottom = b
-		}
-	}
+	bottom, boxes := contentBottomAndInfoBoxes(root)
 	if len(boxes) == 0 || bottom == 0 {
 		return
 	}
@@ -502,17 +528,51 @@ func moveInfoBoxes(root *etree.Element) {
 		if !strings.HasPrefix(obj.SelectAttrValue("id", ""), "doclink-view-") {
 			continue
 		}
+		if geom := cellGeometry(obj); geom != nil {
+			geom.CreateAttr("y", strconv.FormatFloat(number(geom, "y")+shift, 'f', 0, 64))
+		}
+	}
+}
+
+// contentBottomAndInfoBoxes returns the bottom edge of the lowest cell of the
+// page that is not an info box or a doc-link icon of the view, and the geometry
+// of the info boxes (metadata box and legend).
+func contentBottomAndInfoBoxes(root *etree.Element) (bottom float64, boxes []*etree.Element) {
+	for _, obj := range root.ChildElements() {
 		cell := obj
 		if obj.Tag == "object" {
 			cell = obj.SelectElement("mxCell")
 		}
-		if cell == nil {
+		if cell == nil || cell.SelectAttrValue("vertex", "") != "1" || cell.SelectAttrValue("parent", "") != "1" {
 			continue
 		}
-		if geom := cell.SelectElement("mxGeometry"); geom != nil {
-			geom.CreateAttr("y", strconv.FormatFloat(number(geom, "y")+shift, 'f', 0, 64))
+		geom := cell.SelectElement("mxGeometry")
+		if geom == nil {
+			continue
+		}
+		id := obj.SelectAttrValue("id", "")
+		switch {
+		case strings.HasPrefix(id, "metadata-") || strings.HasPrefix(id, "legend-"):
+			boxes = append(boxes, geom)
+		case strings.HasPrefix(id, "doclink-view-"):
+		default:
+			bottom = maxFloat(bottom, number(geom, "y")+number(geom, "height"))
 		}
 	}
+	return bottom, boxes
+}
+
+// cellGeometry returns the geometry of the cell of obj (an object wrapper or a
+// bare cell), or nil.
+func cellGeometry(obj *etree.Element) *etree.Element {
+	cell := obj
+	if obj.Tag == "object" {
+		cell = obj.SelectElement("mxCell")
+	}
+	if cell == nil {
+		return nil
+	}
+	return cell.SelectElement("mxGeometry")
 }
 
 // number reads a numeric attribute of a geometry element (0 if it is missing).
