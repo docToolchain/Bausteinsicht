@@ -66,25 +66,7 @@ func (p *Page) CreateElement(data ElementData, style string) error {
 		obj.CreateAttr("link", data.Link)
 	}
 
-	// Ensure container=1 is set when using sub-cells (required for child grouping).
-	if data.SubCells != nil {
-		// Replace container=0 with container=1, or append if missing.
-		if strings.Contains(style, "container=0") {
-			style = strings.Replace(style, "container=0", "container=1", 1)
-		} else if !strings.Contains(style, "container=1") {
-			style = strings.TrimRight(style, ";") + ";container=1;"
-		}
-	}
-
-	// HTML labels require html=1 in the cell style; without it draw.io renders
-	// the raw markup as plain text. This guard covers elements whose kind has no
-	// template entry and therefore receives an empty style fallback.
-	if data.SubCells == nil && !strings.Contains(style, styleHTML) {
-		if style != "" && !strings.HasSuffix(style, ";") {
-			style += ";"
-		}
-		style += "html=1;"
-	}
+	style = cellStyleFor(style, data.SubCells != nil)
 
 	cell := obj.CreateElement("mxCell")
 	cell.CreateAttr("style", style)
@@ -105,6 +87,30 @@ func (p *Page) CreateElement(data ElementData, style string) error {
 	}
 
 	return nil
+}
+
+// cellStyleFor adjusts the style of an element cell. With sub-cells container=1
+// is required (child grouping); an HTML label requires html=1, or draw.io renders
+// the raw markup as plain text (this also covers kinds without a template entry,
+// which receive an empty style).
+func cellStyleFor(style string, hasSubCells bool) string {
+	if hasSubCells {
+		// Replace container=0 with container=1, or append if missing.
+		if strings.Contains(style, "container=0") {
+			return strings.Replace(style, "container=0", "container=1", 1)
+		}
+		if !strings.Contains(style, "container=1") {
+			return strings.TrimRight(style, ";") + ";container=1;"
+		}
+		return style
+	}
+	if !strings.Contains(style, styleHTML) {
+		if style != "" && !strings.HasSuffix(style, ";") {
+			style += ";"
+		}
+		style += "html=1;"
+	}
+	return style
 }
 
 // SubCellTemplates holds the template styles for creating text sub-cells.
