@@ -167,6 +167,7 @@ Triggered when the draw.io file changes.
 | Add relationship to model, capturing the connector label from `value` (#204).
 Duplicate detection is index-aware (#142): a relationship already in the last-sync state — e.g. the same connector re-appearing on another view page — is skipped silently, and a newly-drawn second relationship between the same pair is imported as new rather than dropped (#547, #548).
 A same-index relationship the model already holds but that was never synced from draw.io is skipped as a conflict with a warning.
+Within one run elements are imported before relationships, so a connector to a shape that is imported in the same run is imported with it. A connector whose `source` or `target` is unknown after that (neither in the model nor imported in the run) is rejected with a warning (#329, #773).
 
 | Element deleted in draw.io
 | Known `bausteinsicht_id` no longer present in any `<object>` on visible view pages
