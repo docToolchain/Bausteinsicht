@@ -66,29 +66,9 @@ func applyWorkspaceViews(cfg *Config, loaded []LoadedModel, merged *model.Bauste
 
 // selectViewElements returns the sorted merged IDs a workspace view selects.
 func selectViewElements(key string, view WorkspaceView, loaded []LoadedModel, merged *model.BausteinsichtModel) ([]string, []error) {
-	var problems []error
-	byID := make(map[string]LoadedModel, len(loaded))
-	for _, lm := range loaded {
-		byID[lm.Ref.ID] = lm
-	}
-	for _, kind := range append(append([]string{}, view.IncludeKinds...), view.ExcludeKinds...) {
-		if _, ok := merged.Specification.Elements[kind]; !ok {
-			problems = append(problems, fmt.Errorf("view %q: unknown element kind %q", key, kind))
-		}
-	}
-
-	from := loaded
-	if len(view.IncludeFrom) > 0 {
-		from = nil
-		for _, modelID := range view.IncludeFrom {
-			lm, ok := byID[modelID]
-			if !ok {
-				problems = append(problems, fmt.Errorf("view %q: include-from refers to unknown model %q", key, modelID))
-				continue
-			}
-			from = append(from, lm)
-		}
-	}
+	problems := unknownViewKinds(key, view, merged)
+	from, modelProblems := modelsOfView(key, view, loaded)
+	problems = append(problems, modelProblems...)
 	if len(problems) > 0 {
 		return nil, problems
 	}
@@ -116,4 +96,39 @@ func selectViewElements(key string, view WorkspaceView, loaded []LoadedModel, me
 	}
 	sort.Strings(ids)
 	return ids, nil
+}
+
+// unknownViewKinds reports the kinds of include-kinds and exclude-kinds that the
+// merged specification does not define.
+func unknownViewKinds(key string, view WorkspaceView, merged *model.BausteinsichtModel) []error {
+	var problems []error
+	for _, kind := range append(append([]string{}, view.IncludeKinds...), view.ExcludeKinds...) {
+		if _, ok := merged.Specification.Elements[kind]; !ok {
+			problems = append(problems, fmt.Errorf("view %q: unknown element kind %q", key, kind))
+		}
+	}
+	return problems
+}
+
+// modelsOfView returns the models a workspace view draws from: the ones that
+// include-from names, or all of them, and a problem for every unknown model.
+func modelsOfView(key string, view WorkspaceView, loaded []LoadedModel) ([]LoadedModel, []error) {
+	if len(view.IncludeFrom) == 0 {
+		return loaded, nil
+	}
+	byID := make(map[string]LoadedModel, len(loaded))
+	for _, lm := range loaded {
+		byID[lm.Ref.ID] = lm
+	}
+	var from []LoadedModel
+	var problems []error
+	for _, modelID := range view.IncludeFrom {
+		lm, ok := byID[modelID]
+		if !ok {
+			problems = append(problems, fmt.Errorf("view %q: include-from refers to unknown model %q", key, modelID))
+			continue
+		}
+		from = append(from, lm)
+	}
+	return from, problems
 }

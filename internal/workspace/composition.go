@@ -132,8 +132,36 @@ func cutOff(e model.Element, depth int) model.Element {
 // that exist, that their IDs are unique, and that workspace views refer to
 // known models. It returns every problem it finds.
 func ValidateWorkspace(cfg *Config, loaded []LoadedModel) []error {
-	var problems []error
+	problems, seenID := duplicateModelIDsAndPrefixes(loaded)
 
+	// If the models cannot be merged, report that and check only the model part
+	// of the cross-model endpoints; looking elements up in a merged model that
+	// does not exist would report every endpoint as missing.
+	var mergedFlat map[string]*model.Element
+	var merged *model.BausteinsichtModel
+	if len(loaded) > 0 {
+		var err error
+		if merged, err = MergeModels(loaded); err != nil {
+			problems = append(problems, err)
+			merged = nil
+		} else {
+			mergedFlat, _ = model.FlattenElements(merged)
+		}
+	}
+	problems = append(problems, duplicateConstraintIDs(loaded)...)
+	problems = append(problems, validateCrossModelRelationships(cfg, loaded, mergedFlat)...)
+
+	if merged != nil {
+		return append(problems, applyWorkspaceViews(cfg, loaded, merged)...)
+	}
+	// The models could not be merged: check only what needs no merged model.
+	return append(problems, unknownViewModels(cfg, seenID)...)
+}
+
+// duplicateModelIDsAndPrefixes reports model IDs that repeat and prefixes that
+// more than one model uses, and returns the set of model IDs.
+func duplicateModelIDsAndPrefixes(loaded []LoadedModel) ([]error, map[string]bool) {
+	var problems []error
 	seenID := make(map[string]bool)
 	prefixUsers := make(map[string]int)
 	for _, lm := range loaded {
@@ -153,22 +181,12 @@ func ValidateWorkspace(cfg *Config, loaded []LoadedModel) []error {
 	for _, p := range prefixes {
 		problems = append(problems, fmt.Errorf("prefix %q is used by more than one model", p))
 	}
+	return problems, seenID
+}
 
-	// If the models cannot be merged, report that and check only the model part
-	// of the cross-model endpoints; looking elements up in a merged model that
-	// does not exist would report every endpoint as missing.
-	var mergedFlat map[string]*model.Element
-	var merged *model.BausteinsichtModel
-	if len(loaded) > 0 {
-		var err error
-		if merged, err = MergeModels(loaded); err != nil {
-			problems = append(problems, err)
-			merged = nil
-		} else {
-			mergedFlat, _ = model.FlattenElements(merged)
-		}
-	}
-	problems = append(problems, duplicateConstraintIDs(loaded)...)
+// validateCrossModelRelationships reports repeated IDs and endpoints that do not resolve.
+func validateCrossModelRelationships(cfg *Config, loaded []LoadedModel, mergedFlat map[string]*model.Element) []error {
+	var problems []error
 	seenRel := make(map[string]bool)
 	for _, cr := range cfg.CrossRels {
 		if seenRel[cr.ID] {
@@ -181,21 +199,22 @@ func ValidateWorkspace(cfg *Config, loaded []LoadedModel) []error {
 			}
 		}
 	}
+	return problems
+}
 
-	if merged != nil {
-		problems = append(problems, applyWorkspaceViews(cfg, loaded, merged)...)
-	} else {
-		// The models could not be merged: check only what needs no merged model.
-		viewKeys := make([]string, 0, len(cfg.Views))
-		for key := range cfg.Views {
-			viewKeys = append(viewKeys, key)
-		}
-		sort.Strings(viewKeys)
-		for _, key := range viewKeys {
-			for _, modelID := range cfg.Views[key].IncludeFrom {
-				if !seenID[modelID] {
-					problems = append(problems, fmt.Errorf("view %q: include-from refers to unknown model %q", key, modelID))
-				}
+// unknownViewModels reports the models that the include-from of a workspace view
+// names but that do not exist, in the order of the view keys.
+func unknownViewModels(cfg *Config, knownModels map[string]bool) []error {
+	var problems []error
+	viewKeys := make([]string, 0, len(cfg.Views))
+	for key := range cfg.Views {
+		viewKeys = append(viewKeys, key)
+	}
+	sort.Strings(viewKeys)
+	for _, key := range viewKeys {
+		for _, modelID := range cfg.Views[key].IncludeFrom {
+			if !knownModels[modelID] {
+				problems = append(problems, fmt.Errorf("view %q: include-from refers to unknown model %q", key, modelID))
 			}
 		}
 	}

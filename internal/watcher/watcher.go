@@ -77,7 +77,6 @@ func (w *Watcher) isSyncing() bool {
 
 func (w *Watcher) loop() {
 	var timer *time.Timer
-	var lastFile string
 
 	for {
 		select {
@@ -91,36 +90,7 @@ func (w *Watcher) loop() {
 			if !ok {
 				return
 			}
-
-			// When a file is removed or renamed, try to re-add it.
-			// Editors and git often use atomic writes (delete + create).
-			if event.Has(fsnotify.Remove) || event.Has(fsnotify.Rename) {
-				go w.rewatch(event.Name)
-				continue
-			}
-
-			if !event.Has(fsnotify.Write) && !event.Has(fsnotify.Create) {
-				continue
-			}
-			if w.isSyncing() {
-				continue
-			}
-
-			lastFile = event.Name
-
-			if timer != nil {
-				timer.Stop()
-			}
-			captured := lastFile // capture by value to avoid data race with AfterFunc goroutine
-			timer = time.AfterFunc(w.debounce, func() {
-				if !w.isSyncing() {
-					w.syncMu.Lock()
-					defer w.syncMu.Unlock()
-					if !w.isSyncing() {
-						w.onChange(captured)
-					}
-				}
-			})
+			timer = w.handleEvent(event, timer)
 
 		case _, ok := <-w.fsWatcher.Errors:
 			if !ok {
@@ -128,6 +98,44 @@ func (w *Watcher) loop() {
 			}
 		}
 	}
+}
+
+// handleEvent reacts to one file system event and returns the debounce timer
+// to use next: a write or create restarts the debounce, a removal starts the
+// re-watching of the file.
+func (w *Watcher) handleEvent(event fsnotify.Event, timer *time.Timer) *time.Timer {
+	// When a file is removed or renamed, try to re-add it.
+	// Editors and git often use atomic writes (delete + create).
+	if event.Has(fsnotify.Remove) || event.Has(fsnotify.Rename) {
+		go w.rewatch(event.Name)
+		return timer
+	}
+
+	if !event.Has(fsnotify.Write) && !event.Has(fsnotify.Create) {
+		return timer
+	}
+	if w.isSyncing() {
+		return timer
+	}
+
+	if timer != nil {
+		timer.Stop()
+	}
+	return w.scheduleChange(event.Name)
+}
+
+// scheduleChange calls onChange for the file after the debounce time, unless a
+// sync is running by then.
+func (w *Watcher) scheduleChange(file string) *time.Timer {
+	return time.AfterFunc(w.debounce, func() {
+		if !w.isSyncing() {
+			w.syncMu.Lock()
+			defer w.syncMu.Unlock()
+			if !w.isSyncing() {
+				w.onChange(file)
+			}
+		}
+	})
 }
 
 // rewatch polls for a removed file to reappear, then re-adds it to the watcher.
@@ -150,24 +158,11 @@ func (w *Watcher) rewatch(path string) {
 			// File was replaced via atomic rename — trigger callback
 			// since the content has changed but no Write event will fire.
 			if !w.isSyncing() {
-				time.AfterFunc(w.debounce, func() {
-					if !w.isSyncing() {
-						w.syncMu.Lock()
-						defer w.syncMu.Unlock()
-						if !w.isSyncing() {
-							w.onChange(path)
-						}
-					}
-				})
+				w.scheduleChange(path)
 			}
 			return
 		}
 		time.Sleep(backoff)
-		if backoff < maxBackoff {
-			backoff *= 2
-			if backoff > maxBackoff {
-				backoff = maxBackoff
-			}
-		}
+		backoff = min(backoff*2, maxBackoff)
 	}
 }
