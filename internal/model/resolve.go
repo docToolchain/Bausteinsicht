@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -70,53 +71,41 @@ func FlattenElements(m *BausteinsichtModel) (map[string]*Element, error) {
 //   - "*"          — all top-level elements (no dots in ID)
 //   - "**"         — all elements
 func MatchPattern(flatMap map[string]*Element, pattern string) []string {
-	var matches []string
-
 	switch {
 	case pattern == "**":
-		// Match all elements.
-		for id := range flatMap {
-			matches = append(matches, id)
-		}
-
+		return matchingIDs(flatMap, func(string) bool { return true }) // all elements
 	case pattern == "*":
-		// Match top-level elements only (no dots in ID).
-		for id := range flatMap {
-			if !strings.Contains(id, ".") {
-				matches = append(matches, id)
-			}
-		}
-
+		// Top-level elements only (no dots in ID).
+		return matchingIDs(flatMap, func(id string) bool { return !strings.Contains(id, ".") })
 	case strings.HasSuffix(pattern, ".**"):
-		// Match all descendants of prefix (recursive).
+		// All descendants of prefix (recursive).
 		prefix := strings.TrimSuffix(pattern, "**")
-		for id := range flatMap {
-			if strings.HasPrefix(id, prefix) {
-				matches = append(matches, id)
-			}
-		}
-
+		return matchingIDs(flatMap, func(id string) bool { return strings.HasPrefix(id, prefix) })
 	case strings.HasSuffix(pattern, ".*"):
-		// Match direct children only (one level deep).
+		// Direct children only (one level deep).
 		prefix := strings.TrimSuffix(pattern, "*")
 		depth := strings.Count(prefix, ".")
-		for id := range flatMap {
-			if !strings.HasPrefix(id, prefix) {
-				continue
-			}
-			rest := id[len(prefix):]
-			if !strings.Contains(rest, ".") && strings.Count(id, ".") == depth {
-				matches = append(matches, id)
-			}
-		}
-
+		return matchingIDs(flatMap, func(id string) bool {
+			rest, ok := strings.CutPrefix(id, prefix)
+			return ok && !strings.Contains(rest, ".") && strings.Count(id, ".") == depth
+		})
 	default:
 		// Exact match.
 		if _, ok := flatMap[pattern]; ok {
-			matches = append(matches, pattern)
+			return []string{pattern}
+		}
+		return nil
+	}
+}
+
+// matchingIDs returns the IDs of flatMap for which match is true.
+func matchingIDs(flatMap map[string]*Element, match func(id string) bool) []string {
+	var matches []string
+	for id := range flatMap {
+		if match(id) {
+			matches = append(matches, id)
 		}
 	}
-
 	return matches
 }
 
@@ -164,45 +153,13 @@ func FilterElementsByTags(elements map[string]*Element, filterTags, excludeTags 
 	result := make(map[string]*Element)
 	for id, elem := range elements {
 		// Check exclude first: if ANY exclude-tag matches, skip
-		excluded := false
-		for _, excludeTag := range excludeTags {
-			for _, elemTag := range elem.Tags {
-				if elemTag == excludeTag {
-					excluded = true
-					break
-				}
-			}
-			if excluded {
-				break
-			}
-		}
-		if excluded {
+		if slices.ContainsFunc(excludeTags, func(t string) bool { return slices.Contains(elem.Tags, t) }) {
 			continue
 		}
-
-		// Check include: if ANY filter-tags are specified, element must have ALL of them
-		if len(filterTags) > 0 {
-			hasAllFilterTags := true
-			for _, filterTag := range filterTags {
-				found := false
-				for _, elemTag := range elem.Tags {
-					if elemTag == filterTag {
-						found = true
-						break
-					}
-				}
-				if !found {
-					hasAllFilterTags = false
-					break
-				}
-			}
-			if !hasAllFilterTags {
-				continue
-			}
+		// Check include: if filter-tags are specified, the element must have ALL of them
+		if !slices.ContainsFunc(filterTags, func(t string) bool { return !slices.Contains(elem.Tags, t) }) {
+			result[id] = elem
 		}
-
-		result[id] = elem
 	}
-
 	return result
 }
