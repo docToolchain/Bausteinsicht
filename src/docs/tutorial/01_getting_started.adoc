@@ -28,40 +28,12 @@ The rest of this tutorial walks that loop end to end — model it, see it in dra
 
 == Installation
 
-You need the `bausteinsicht` binary. Pick one of three ways:
-
-**From a release** — download the archive for your platform from the https://github.com/docToolchain/Bausteinsicht/releases[releases page] and unpack it:
-
-[source,bash]
-----
-tar -xzf bausteinsicht_*_linux_amd64.tar.gz
-sudo mv bausteinsicht /usr/local/bin/
-----
-
-**With Go** (1.26 or newer):
-
-[source,bash]
-----
-go install github.com/docToolchain/Bausteinsicht/cmd/bausteinsicht@latest
-----
-
-**From source:**
-
-[source,bash]
-----
-git clone https://github.com/docToolchain/Bausteinsicht.git
-cd Bausteinsicht
-make build        # produces ./bausteinsicht
-----
-
-Verify the installation:
+You need the `bausteinsicht` program and, to look at the diagrams, the free https://www.drawio.com/[draw.io] desktop app. The link:../manual/installation.html[installation page] describes both for Linux, macOS and Windows. Afterwards this must work:
 
 [source,bash]
 ----
 bausteinsicht --version
 ----
-
-You will also want the https://www.drawio.com/[draw.io desktop app] to view and edit the diagrams. Everything except opening diagrams and PNG/PDF export works without it.
 
 == Create your first project
 

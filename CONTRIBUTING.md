@@ -9,9 +9,9 @@ devcontainer up --workspace-folder .
 devcontainer exec --workspace-folder . make check
 ```
 
-This provides all required tools: Go 1.24+, static analysis, security scanners, draw.io (headless), and Claude Code.
+This provides all required tools: Go 1.26+, static analysis, security scanners, draw.io (headless), and Claude Code.
 
-For manual setup, install Go 1.24+ and run `make install-tools`.
+For manual setup, install Go 1.26+ and run `make install-tools`.
 
 ## Adding a New Model Field
 

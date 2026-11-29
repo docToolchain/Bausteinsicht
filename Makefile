@@ -52,12 +52,14 @@ build_windows_arm64:
 # JSON Schema — Generate schema from Go types
 schema-generate: build
 	./bausteinsicht schema generate
+	./bausteinsicht schema generate --workspace
 	@echo "✅ Schema generated"
 
 # JSON Schema — Validate schema is current (CI check)
 schema-validate: build
 	./bausteinsicht schema generate
-	@if git diff --quiet schemas/bausteinsicht.schema.json; then \
+	./bausteinsicht schema generate --workspace
+	@if git diff --quiet schemas/bausteinsicht.schema.json schemas/bausteinsicht-workspace.schema.json; then \
 		echo "✅ Schema is up to date"; \
 	else \
 		echo "❌ Schema is out of date. Run 'make schema-generate' and commit."; \
