@@ -1,0 +1,24 @@
+goos: linux
+goarch: amd64
+pkg: github.com/docToolchain/Bausteinsicht/internal/benchmarks
+cpu: Test CPU
+,base.txt,,slower.txt,,,
+,sec/op,CI,sec/op,CI,vs base,P
+ModelLoad-2,0.000499142,2%,0.0006951445,3%,+39.27%,p=0.002 n=6
+FlattenElements-2,2.98375e-05,3%,3.35285e-05,1%,+12.37%,p=0.002 n=6
+FileRead-2,0.0018098615,2%,0.0018273820000000002,1%,~,p=0.093 n=6
+geomean,0.0002998315267330329,,0.00034922569154277724,,+16.47%,
+
+,base.txt,,slower.txt,,,
+,B/op,CI,B/op,CI,vs base,P
+ModelLoad-2,82960,0%,82960,0%,~,p=1.000 n=6
+FlattenElements-2,21352,0%,21352,0%,~,p=1.000 n=6
+FileRead-2,470440,0%,470440,0%,~,p=1.000 n=6
+geomean,94103.0822405323,,94103.0822405323,,+0.00%,
+
+,base.txt,,slower.txt,,,
+,allocs/op,CI,allocs/op,CI,vs base,P
+ModelLoad-2,1348,0%,1348,0%,~,p=1.000 n=6
+FlattenElements-2,111,0%,111,0%,~,p=1.000 n=6
+FileRead-2,1454,0%,1454,0%,~,p=1.000 n=6
+geomean,601.4401626755985,,601.4401626755985,,+0.00%,
