@@ -11,6 +11,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # A significant slowdown or growth in allocations of this many percent fails the
+  # job (BENCHMARKS.md); from BENCH_WARN_PCT it is a warning.
+  BENCH_WARN_PCT: "5"
+  BENCH_FAIL_PCT: "25"
+  BENCH_FLAGS: "-bench=. -benchmem -benchtime=1s -count=2"
+
 jobs:
   benchmarks:
     runs-on: ubuntu-latest
@@ -28,46 +35,47 @@ jobs:
           go-version-file: go.mod
 
       - name: Install benchstat
-        run: go install golang.org/x/perf/cmd/benchstat@latest
+        run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261117185222-4febdb082b2c
 
-      - name: Run benchmarks (current PR/branch)
+      # Pull request: the base branch and the PR run on the same runner, in turns
+      # (3 rounds of 2 samples each), so the machine, and its load, is the same for
+      # both. There is no stored baseline: numbers of another machine say nothing
+      # about this one (#653).
+      - name: Run benchmarks (base and PR in turns)
+        if: github.event_name == 'pull_request'
         run: |
           mkdir -p /tmp/benchmarks
-          go test ./internal/benchmarks -bench=. -benchmem -benchtime=5s > /tmp/benchmarks/new.txt
+          git worktree add /tmp/base "${{ github.event.pull_request.base.sha }}"
+          read -ra flags <<< "$BENCH_FLAGS"
+          : > /tmp/benchmarks/base.txt
+          : > /tmp/benchmarks/new.txt
+          for _ in 1 2 3; do
+            (cd /tmp/base && go test ./internal/benchmarks "${flags[@]}") >> /tmp/benchmarks/base.txt
+            go test ./internal/benchmarks "${flags[@]}" >> /tmp/benchmarks/new.txt
+          done
 
-      - name: Checkout main for baseline
+      - name: Compare benchmarks (base vs PR)
         if: github.event_name == 'pull_request'
         run: |
-          git fetch origin main
-          git show origin/main:benchmarks/main.txt > /tmp/benchmarks/main.txt 2>/dev/null || touch /tmp/benchmarks/main.txt
+          benchstat -format csv /tmp/benchmarks/base.txt /tmp/benchmarks/new.txt > /tmp/benchmarks/compare.csv
+          bash scripts/bench-compare.sh /tmp/benchmarks/compare.csv
 
-      - name: Compare benchmarks (main vs PR)
-        if: github.event_name == 'pull_request'
+      # Main: keep the numbers of the run as an artifact; they are the history, not
+      # a baseline that a PR is compared against.
+      - name: Run benchmarks (main)
+        if: github.event_name == 'push'
         run: |
-          echo "## Benchmark Comparison (Main vs PR)" >> /tmp/benchmarks/summary.md
-          echo "" >> /tmp/benchmarks/summary.md
-          if [ -s /tmp/benchmarks/main.txt ]; then
-            benchstat /tmp/benchmarks/main.txt /tmp/benchmarks/new.txt >> /tmp/benchmarks/summary.md || true
-            echo "" >> /tmp/benchmarks/summary.md
-            echo "⚠️ Regressions >5% flagged above. Review carefully." >> /tmp/benchmarks/summary.md
-          else
-            echo "No baseline found on main. First run or main branch outdated." >> /tmp/benchmarks/summary.md
-          fi
-          cat /tmp/benchmarks/summary.md
+          mkdir -p /tmp/benchmarks
+          read -ra flags <<< "$BENCH_FLAGS"
+          for _ in 1 2 3; do
+            go test ./internal/benchmarks "${flags[@]}" >> /tmp/benchmarks/main.txt
+          done
 
-      - name: Update baseline on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          mkdir -p benchmarks
-          go test ./internal/benchmarks -bench=. -benchmem -benchtime=5s > benchmarks/main.txt
-
-          if git diff --exit-code benchmarks/main.txt > /dev/null 2>&1; then
-            echo "Baselines unchanged, no commit needed"
-          else
-            echo "Baseline updated"
-            git config --local user.email "action@github.com"
-            git config --local user.name "GitHub Action"
-            git add benchmarks/main.txt
-            git commit -m "chore(ci): update benchmark baselines" --no-verify || true
-            git push || true
-          fi
+      - name: Keep the benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks-${{ github.sha }}
+          path: /tmp/benchmarks/
+          if-no-files-found: ignore
+          retention-days: 90
