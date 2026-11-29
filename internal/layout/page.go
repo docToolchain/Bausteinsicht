@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/beevik/etree"
 	"github.com/docToolchain/Bausteinsicht/internal/drawio"
@@ -41,6 +42,7 @@ const (
 	containerHead = 80.0 // room for the container's own label
 	minContainerW = 300.0
 	minContainerH = 200.0
+	infoBoxGap    = 80.0 // between the content and the metadata box / legend, as sync places them
 )
 
 // node is an element cell on a page.
@@ -142,6 +144,7 @@ func layoutPage(page *drawio.Page, opts Options) (positioned, pinned int) {
 			writeGeometry(n)
 		}
 	}
+	moveInfoBoxes(root)
 	clearWaypoints(page)
 	// The connectors of opposite directions lose their separate routes with the
 	// waypoints; give them new ones for the new positions (#717).
@@ -447,4 +450,76 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// moveInfoBoxes puts the metadata box, the legend and the doc-link icon row of
+// the view below the content of the page, like the sync places them at the
+// first run: x, width and height stay, y is the bottom of the content plus
+// infoBoxGap. These cells carry no bausteinsicht_id, so the layout does not
+// treat them as elements (#772).
+func moveInfoBoxes(root *etree.Element) {
+	bottom := 0.0
+	var boxes []*etree.Element
+	for _, obj := range root.ChildElements() {
+		cell := obj
+		if obj.Tag == "object" {
+			cell = obj.SelectElement("mxCell")
+		}
+		if cell == nil || cell.SelectAttrValue("vertex", "") != "1" || cell.SelectAttrValue("parent", "") != "1" {
+			continue
+		}
+		geom := cell.SelectElement("mxGeometry")
+		if geom == nil {
+			continue
+		}
+		id := obj.SelectAttrValue("id", "")
+		if strings.HasPrefix(id, "metadata-") || strings.HasPrefix(id, "legend-") {
+			boxes = append(boxes, geom)
+			continue
+		}
+		if strings.HasPrefix(id, "doclink-view-") {
+			continue
+		}
+		if b := number(geom, "y") + number(geom, "height"); b > bottom {
+			bottom = b
+		}
+	}
+	if len(boxes) == 0 || bottom == 0 {
+		return
+	}
+	y := bottom + infoBoxGap
+	// The view's doc-link icons hang on the metadata box: they move with it.
+	shift := 0.0
+	for _, g := range boxes {
+		if obj := g.Parent().Parent(); obj != nil && strings.HasPrefix(obj.SelectAttrValue("id", ""), "metadata-") {
+			shift = y - number(g, "y")
+		}
+	}
+	for _, g := range boxes {
+		g.CreateAttr("y", strconv.FormatFloat(y, 'f', 0, 64))
+	}
+	for _, obj := range root.ChildElements() {
+		if !strings.HasPrefix(obj.SelectAttrValue("id", ""), "doclink-view-") {
+			continue
+		}
+		cell := obj
+		if obj.Tag == "object" {
+			cell = obj.SelectElement("mxCell")
+		}
+		if cell == nil {
+			continue
+		}
+		if geom := cell.SelectElement("mxGeometry"); geom != nil {
+			geom.CreateAttr("y", strconv.FormatFloat(number(geom, "y")+shift, 'f', 0, 64))
+		}
+	}
+}
+
+// number reads a numeric attribute of a geometry element (0 if it is missing).
+func number(geom *etree.Element, name string) float64 {
+	v, err := strconv.ParseFloat(geom.SelectAttrValue(name, "0"), 64)
+	if err != nil {
+		return 0
+	}
+	return v
 }
