@@ -187,10 +187,7 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 	n := len(data)
 
 	// After the value: an optional comma, then an optional comment up to the end of the line.
-	j := valEnd
-	for j < n && (data[j] == ' ' || data[j] == '\t') {
-		j++
-	}
+	j := skipBlanks(data, valEnd)
 	hadComma := false
 	if j < n && data[j] == ',' {
 		hadComma = true
@@ -209,10 +206,7 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 		start, end = withCommentLinesAbove(data, ls), k
 	} else {
 		// On a line with other content: remove the entry and its comma only.
-		start, end = entry, j
-		for end < n && (data[end] == ' ' || data[end] == '\t') {
-			end++
-		}
+		start, end = entry, skipBlanks(data, j)
 	}
 
 	out := append([]byte{}, data[:start]...)
@@ -222,6 +216,15 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 	}
 	// The removed entry was the last: the entry before it must lose its comma.
 	return dropPreviousComma(out, start)
+}
+
+// skipBlanks returns the offset of the first byte from j on that is not a
+// space or a tab.
+func skipBlanks(data []byte, j int) int {
+	for j < len(data) && (data[j] == ' ' || data[j] == '\t') {
+		j++
+	}
+	return j
 }
 
 // endOfEntryLine skips, from offset j (after the entry's comma), spaces, an

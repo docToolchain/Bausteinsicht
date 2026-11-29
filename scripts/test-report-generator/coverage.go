@@ -142,15 +142,11 @@ func parseCoverageFileDetailed(path, sourceRoot string) (map[string]*CoverageInf
 		if !ok {
 			continue
 		}
-
 		pkg := extractPackage(b.importPath)
 		if pkgCoverage[pkg] == nil {
 			pkgCoverage[pkg] = &CoverageInfo{Package: pkg}
 		}
-		pkgCoverage[pkg].StmtTotal += b.block.NumStmt
-		if b.block.Count > 0 {
-			pkgCoverage[pkg].StmtCovered += b.block.NumStmt
-		}
+		addBlock(&pkgCoverage[pkg].StmtTotal, &pkgCoverage[pkg].StmtCovered, b.block)
 
 		if fileCoverage[b.importPath] == nil {
 			fileCoverage[b.importPath] = &FileCoverage{
@@ -159,19 +155,14 @@ func parseCoverageFileDetailed(path, sourceRoot string) (map[string]*CoverageInf
 			}
 		}
 		fc := fileCoverage[b.importPath]
-		fc.StmtTotal += b.block.NumStmt
-		if b.block.Count > 0 {
-			fc.StmtCovered += b.block.NumStmt
-		}
+		addBlock(&fc.StmtTotal, &fc.StmtCovered, b.block)
 		fc.Blocks = append(fc.Blocks, b.block)
 	}
 
 	// Read source lines for each file and embed in FileCoverage
 	for _, fc := range fileCoverage {
-		if fc.LocalPath != "" {
-			if sourceLines := readSourceLines(fc.LocalPath); sourceLines != nil {
-				fc.SourceLines = sourceLines
-			}
+		if sourceLines := readSourceLines(fc.LocalPath); sourceLines != nil {
+			fc.SourceLines = sourceLines
 		}
 	}
 
@@ -189,6 +180,14 @@ func parseCoverageFileDetailed(path, sourceRoot string) (map[string]*CoverageInf
 	}
 
 	return pkgCoverage, &CoverageDetails{Files: fileCoverage, ModuleName: moduleName}, nil
+}
+
+// addBlock counts the statements of a block, and as covered if it was run.
+func addBlock(total, covered *int, b CoverageBlock) {
+	*total += b.NumStmt
+	if b.Count > 0 {
+		*covered += b.NumStmt
+	}
 }
 
 // coverageLine is one parsed line of a coverage profile.

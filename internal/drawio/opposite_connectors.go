@@ -35,30 +35,35 @@ func (p *Page) SeparateOppositeConnectors() {
 		return
 	}
 	for key, conns := range connectorPairs(p) {
-		if !hasBothDirections(conns, key.lo) {
+		if hasBothDirections(conns, key.lo) {
+			separatePair(root, key, conns)
+		}
+	}
+}
+
+// separatePair gives each connector of the pair without waypoints its own
+// waypoint, to its side of the line between the two centres.
+func separatePair(root *etree.Element, key cellPair, conns []*etree.Element) {
+	lo, okLo := cellCentre(root, key.lo)
+	hi, okHi := cellCentre(root, key.hi)
+	if !okLo || !okHi {
+		return
+	}
+	dx, dy := hi[0]-lo[0], hi[1]-lo[1]
+	length := math.Hypot(dx, dy)
+	if length == 0 {
+		return
+	}
+	nx, ny := -dy/length, dx/length
+	for _, c := range conns {
+		if hasWaypoints(c) {
 			continue
 		}
-		lo, okLo := cellCentre(root, key.lo)
-		hi, okHi := cellCentre(root, key.hi)
-		if !okLo || !okHi {
-			continue
+		side := 1.0
+		if c.SelectAttrValue("source", "") != key.lo {
+			side = -1
 		}
-		dx, dy := hi[0]-lo[0], hi[1]-lo[1]
-		length := math.Hypot(dx, dy)
-		if length == 0 {
-			continue
-		}
-		nx, ny := -dy/length, dx/length
-		for _, c := range conns {
-			if hasWaypoints(c) {
-				continue
-			}
-			side := 1.0
-			if c.SelectAttrValue("source", "") != key.lo {
-				side = -1
-			}
-			addWaypoint(c, (lo[0]+hi[0])/2+side*oppositeOffset*nx, (lo[1]+hi[1])/2+side*oppositeOffset*ny)
-		}
+		addWaypoint(c, (lo[0]+hi[0])/2+side*oppositeOffset*nx, (lo[1]+hi[1])/2+side*oppositeOffset*ny)
 	}
 }
 
