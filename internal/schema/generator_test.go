@@ -257,3 +257,45 @@ func TestGenerator_ConstraintRuleEnum(t *testing.T) {
 		}
 	}
 }
+
+// #646: the IDE completes and flags the C4 override of an element kind only if
+// the schema lists the macros that BR-035 allows, and the list is the one that
+// `validate` uses.
+func TestGenerator_ElementKindC4Enum(t *testing.T) {
+	gen := NewGenerator()
+	raw, err := gen.Generate(model.BausteinsichtModel{}).ToJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Definitions map[string]struct {
+			Properties map[string]struct {
+				Enum []string `json:"enum"`
+			} `json:"properties"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Definitions["ElementKind"].Properties["c4"].Enum
+	want := []string{
+		"Person", "Person_Ext",
+		"System", "System_Ext", "SystemDb", "SystemDb_Ext", "SystemQueue", "SystemQueue_Ext",
+		"Container", "Container_Ext", "ContainerDb", "ContainerDb_Ext", "ContainerQueue", "ContainerQueue_Ext",
+		"Component", "Component_Ext", "ComponentDb", "ComponentDb_Ext", "ComponentQueue", "ComponentQueue_Ext",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("enum of ElementKind.c4 = %v, want the %d macros of BR-035", got, len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("enum of ElementKind.c4 = %v, want %v", got, want)
+		}
+		if !model.IsValidC4Macro(got[i]) {
+			t.Errorf("the schema allows %q, validate rejects it", got[i])
+		}
+	}
+	if model.IsValidC4Macro("Persn") {
+		t.Error("validate must reject a misspelt macro")
+	}
+}

@@ -78,3 +78,35 @@ func TestSchemaGenerateCreatesOutputDirectory(t *testing.T) {
 		}
 	})
 }
+
+// TestSchemaGenerateListsTheC4Macros (#646): the schema `schema generate` writes
+// has the C4 macros as the enum of the c4 override of an element kind, so the IDE
+// completes and flags the value.
+func TestSchemaGenerateListsTheC4Macros(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	runCLI(t, bin, dir, "schema", "generate", "--output", "schema.json")
+	data, err := os.ReadFile(filepath.Join(dir, "schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Definitions map[string]struct {
+			Properties map[string]struct {
+				Enum []string `json:"enum"`
+			} `json:"properties"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatal(err)
+	}
+	enum := s.Definitions["ElementKind"].Properties["c4"].Enum
+	if len(enum) != 20 {
+		t.Fatalf("ElementKind.c4 has %d enum values, want the 20 macros of BR-035: %v", len(enum), enum)
+	}
+	for _, v := range enum {
+		if v == "Persn" {
+			t.Error("the enum must not contain a misspelt macro")
+		}
+	}
+}
