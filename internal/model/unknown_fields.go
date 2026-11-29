@@ -25,6 +25,19 @@ func unknownFieldWarnings(clean []byte) []ValidationWarning {
 	return ws
 }
 
+// UnknownFieldWarningsFor is unknownFieldWarnings for another type: the keys of
+// the (comment-free) JSON text that no field of sample's type has, with a hint
+// at the nearest field. The workspace configuration uses it (#805).
+func UnknownFieldWarningsFor(clean []byte, sample interface{}) []ValidationWarning {
+	var raw interface{}
+	if err := json.Unmarshal(clean, &raw); err != nil {
+		return nil
+	}
+	var ws []ValidationWarning
+	walkUnknownFields(raw, reflect.TypeOf(sample), "", &ws)
+	return ws
+}
+
 func walkUnknownFields(val interface{}, t reflect.Type, path string, ws *[]ValidationWarning) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

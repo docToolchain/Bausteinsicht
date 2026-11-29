@@ -17,9 +17,15 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("reading config: %w", err)
 	}
 
+	// The configuration is JSONC like the models: comments and trailing commas
+	// are allowed (#805).
+	clean := model.StripJSONC(data)
 	var cfg Config
-	if err := json.Unmarshal(data, &cfg); err != nil {
+	if err := json.Unmarshal(clean, &cfg); err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
+	}
+	for _, w := range model.UnknownFieldWarningsFor(clean, Config{}) {
+		cfg.UnknownKeys = append(cfg.UnknownKeys, w.Path+": "+w.Message)
 	}
 
 	return &cfg, nil

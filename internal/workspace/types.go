@@ -4,10 +4,16 @@ import "github.com/docToolchain/Bausteinsicht/internal/model"
 
 // Config defines a multi-model workspace configuration
 type Config struct {
+	// Schema is the optional "$schema" reference of an editor; it has no effect.
+	Schema    string                   `json:"$schema,omitempty"`
 	Workspace WorkspaceMetadata        `json:"workspace"`
 	Models    []ModelRef               `json:"models"`
 	Views     map[string]WorkspaceView `json:"views,omitempty"`
 	CrossRels []CrossModelRelationship `json:"crossModelRelationships,omitempty"`
+
+	// UnknownKeys are the keys of the file that no field has, as "path: message"
+	// (with a hint at the nearest field); they are not part of the file's content.
+	UnknownKeys []string `json:"-"`
 }
 
 // WorkspaceMetadata contains workspace identification and metadata

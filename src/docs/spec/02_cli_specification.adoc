@@ -1596,7 +1596,9 @@ Works with multi-model workspaces that combine several architecture models.
 | `fetch <config-file> [--update]` | Download the remote models (`source`) into the local cache and write `bausteinsicht.lock`. The only subcommand that uses the network (see <<workspace-remote,Remote sources>>).
 |===
 
-**Workspace configuration** (JSON, paths relative to the configuration file):
+**Workspace configuration** (JSONC like the models: comments and trailing commas are allowed; paths relative to the configuration file):
+
+A key that no field has (a typo such as `depthh` for `depth`, or `allowedHost` for `allowedHosts`) is not ignored: `workspace validate` fails with exit code `2` and names the key with its path and the nearest field (`unknown key models[0]: unknown field "depthh" (did you mean "depth"?)`); `list`, `merge` and `fetch` print the same as a `warning:` on stderr and go on. The optional key `$schema` is allowed (#805).
 
 [source,jsonc]
 ----
@@ -1654,7 +1656,7 @@ Works with multi-model workspaces that combine several architecture models.
 [[workspace-remote]]
 **Remote sources (#227, ADR-012 Phase 2):**
 
-A model reference has either a local `path` or a `source`: an `https` URL of a model file, pinned by a tag or a commit in the URL (for example `https://raw.githubusercontent.com/acme/billing/v1.4.0/architecture.jsonc`). Remote sources are off by default.
+A model reference has either a local `path` or a `source`: an `https` URL of a model file, pinned by a tag or a commit in the URL (for example `https://raw.githubusercontent.com/acme/billing/v1.4.0/architecture.jsonc`). The real pin is the SHA-256 in `bausteinsicht.lock`: a changed file is an error unless `workspace fetch --update`; a tag or commit in the URL is the recommended form. A URL with a branch-like path segment (`main`, `master`, `HEAD`, `trunk`, `develop`, `dev`, `refs/heads/...`) is accepted, but `validate`, `list`, `merge` and `fetch` print `warning: ... not pinned by a tag or commit` (#805). Remote sources are off by default.
 
 [source,jsonc]
 ----
