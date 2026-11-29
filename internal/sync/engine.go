@@ -79,34 +79,10 @@ func Run(
 	//    (#719, #720).
 	// This is the forward pipeline with the changes reverse sync applied, so the
 	// next sync finds nothing to do.
-	if settle := settleChangeSet(changes); hasDrawioDeletions(changes) || len(settle.ModelElementChanges)+len(settle.ModelRelationshipChanges) > 0 {
-		settled := ApplyForward(settle, doc, templates, m, opts...)
-		// The writes of an edit made in draw.io are not "model → draw.io updates";
-		// only structural changes are counted.
-		result.Forward.ElementsCreated += settled.ElementsCreated
-		result.Forward.ConnectorsCreated += settled.ConnectorsCreated
-		result.Forward.ConnectorsDeleted += settled.ConnectorsDeleted
-		result.Forward.MetadataUpdated += settled.MetadataUpdated
-	}
+	settleAfterReverse(result, changes, doc, templates, m, opts...)
 
 	// Step 6: Warn about model elements not visible in any view (#183).
-	if len(m.Views) > 0 {
-		visible := computeVisibleElements(m)
-		flat, _ := model.FlattenElements(m)
-		var invisible []string
-		for id := range flat {
-			if visible != nil && !visible[id] {
-				invisible = append(invisible, id)
-			}
-		}
-		if len(invisible) > 0 {
-			sort.Strings(invisible)
-			for _, id := range invisible {
-				result.Warnings = append(result.Warnings,
-					fmt.Sprintf("Element %q exists in the model but is not visible in any view — add it to a view's include list", id))
-			}
-		}
-	}
+	result.Warnings = append(result.Warnings, invisibleElementWarnings(m)...)
 
 	// Step 7: Collect all warnings.
 	result.Warnings = append(result.Warnings, result.Forward.Warnings...)
@@ -116,6 +92,44 @@ func Run(
 	}
 
 	return result
+}
+
+// settleAfterReverse runs the forward pipeline once more with the changes that
+// reverse sync applied (step 5b above) and counts the structural changes it made.
+func settleAfterReverse(result *SyncResult, changes *ChangeSet, doc *drawio.Document, templates *drawio.TemplateSet, m *model.BausteinsichtModel, opts ...ForwardOptions) {
+	settle := settleChangeSet(changes)
+	if !hasDrawioDeletions(changes) && len(settle.ModelElementChanges)+len(settle.ModelRelationshipChanges) == 0 {
+		return
+	}
+	settled := ApplyForward(settle, doc, templates, m, opts...)
+	// The writes of an edit made in draw.io are not "model → draw.io updates";
+	// only structural changes are counted.
+	result.Forward.ElementsCreated += settled.ElementsCreated
+	result.Forward.ConnectorsCreated += settled.ConnectorsCreated
+	result.Forward.ConnectorsDeleted += settled.ConnectorsDeleted
+	result.Forward.MetadataUpdated += settled.MetadataUpdated
+}
+
+// invisibleElementWarnings names the model elements that no view shows (#183),
+// in ID order.
+func invisibleElementWarnings(m *model.BausteinsichtModel) []string {
+	if len(m.Views) == 0 {
+		return nil
+	}
+	visible := computeVisibleElements(m)
+	flat, _ := model.FlattenElements(m)
+	var invisible []string
+	for id := range flat {
+		if visible != nil && !visible[id] {
+			invisible = append(invisible, id)
+		}
+	}
+	sort.Strings(invisible)
+	warnings := make([]string, 0, len(invisible))
+	for _, id := range invisible {
+		warnings = append(warnings, fmt.Sprintf("Element %q exists in the model but is not visible in any view — add it to a view's include list", id))
+	}
+	return warnings
 }
 
 // settleChangeSet turns the field edits that reverse sync took over from draw.io

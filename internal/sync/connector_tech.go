@@ -37,8 +37,30 @@ func synchronizeConnectorTechnology(page *drawio.Page, viewID string, conns []vi
 		return
 	}
 
-	wanted := make(map[string]string) // label cell ID → text
-	parent := make(map[string]string) // label cell ID → connector cell ID
+	wanted, parent := wantedTechLabels(page, viewID, conns)
+	existing := reconcileTechLabelCells(root, viewID, wanted)
+
+	ids := make([]string, 0, len(wanted))
+	for id := range wanted {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		value := html.EscapeString(wanted[id])
+		if cell, ok := existing[id]; ok {
+			cell.CreateAttr("value", value)
+			cell.CreateAttr("parent", parent[id])
+			continue
+		}
+		createTechLabel(root, id, parent[id], value)
+	}
+}
+
+// wantedTechLabels returns the technology labels that the connectors of conns
+// should carry: the text of every label cell and the connector it hangs on.
+func wantedTechLabels(page *drawio.Page, viewID string, conns []viewConnector) (wanted, parent map[string]string) {
+	wanted = make(map[string]string) // label cell ID → text
+	parent = make(map[string]string) // label cell ID → connector cell ID
 	for _, vc := range conns {
 		if vc.technology == "" {
 			continue
@@ -51,7 +73,12 @@ func synchronizeConnectorTechnology(page *drawio.Page, viewID string, conns []vi
 		wanted[connID+techLabelSuffix] = "[" + vc.technology + "]"
 		parent[connID+techLabelSuffix] = connID
 	}
+	return wanted, parent
+}
 
+// reconcileTechLabelCells removes the technology label cells that are not in
+// wanted and returns the ones that stay.
+func reconcileTechLabelCells(root *etree.Element, viewID string, wanted map[string]string) map[string]*etree.Element {
 	// Connector IDs on a view page start with "rel-<view>--"; without views the
 	// IDs are unscoped and start with "rel-". Only edge-label cells count, so
 	// the sub-cell of an element that happens to be called "rel-…" is not ours.
@@ -72,21 +99,7 @@ func synchronizeConnectorTechnology(page *drawio.Page, viewID string, conns []vi
 			root.RemoveChild(cell)
 		}
 	}
-
-	ids := make([]string, 0, len(wanted))
-	for id := range wanted {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		value := html.EscapeString(wanted[id])
-		if cell, ok := existing[id]; ok {
-			cell.CreateAttr("value", value)
-			cell.CreateAttr("parent", parent[id])
-			continue
-		}
-		createTechLabel(root, id, parent[id], value)
-	}
+	return existing
 }
 
 func createTechLabel(root *etree.Element, id, connectorID, value string) {
