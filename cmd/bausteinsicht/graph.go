@@ -91,70 +91,82 @@ func formatGraphReport(result *graph.GraphAnalysis, cyclesOnly, showCentrality b
 	}
 	sb.WriteString("\n\n")
 
-	// Cycles
-	if len(result.Cycles) > 0 {
-		fmt.Fprintf(&sb, "Cycles Found: %d\n", len(result.Cycles))
-		sb.WriteString("--------\n")
-		for idx, cycle := range result.Cycles {
-			fmt.Fprintf(&sb, "Cycle %d (length %d): %s\n", idx+1, cycle.Length, strings.Join(cycle.Elements, " → "))
-		}
-		sb.WriteString("\n")
-	} else {
-		sb.WriteString("No cycles detected (valid DAG)\n\n")
-	}
-
+	writeGraphCycles(&sb, result)
 	if cyclesOnly {
 		return sb.String()
 	}
-
-	// Strongly connected components
-	if len(result.Components) > 0 {
-		cycleCount := 0
-		for _, comp := range result.Components {
-			if comp.IsCycle {
-				cycleCount++
-			}
-		}
-		fmt.Fprintf(&sb, "Strongly Connected Components: %d\n", len(result.Components))
-		if cycleCount > 0 {
-			fmt.Fprintf(&sb, "  (includes %d cycle(s))\n", cycleCount)
-		}
-		sb.WriteString("--------\n")
-		for _, comp := range result.Components {
-			if comp.IsCycle {
-				fmt.Fprintf(&sb, "Component %d (CYCLE): %v\n", comp.ID+1, comp.Elements)
-			}
-		}
-		sb.WriteString("\n")
+	writeGraphComponents(&sb, result)
+	if showCentrality {
+		writeGraphCentrality(&sb, result)
 	}
-
-	// Centrality metrics
-	if showCentrality && len(result.Centrality) > 0 {
-		sb.WriteString("Centrality Metrics\n")
-		sb.WriteString("------------------\n")
-		sb.WriteString("Element                | In-Degree | Out-Degree | Betweenness | Closeness\n")
-		sb.WriteString("---------------------- | --------- | ---------- | ----------- | ---------\n")
-
-		// Sort by out-degree descending
-		sorted := make([]graph.Centrality, len(result.Centrality))
-		copy(sorted, result.Centrality)
-		sort.Slice(sorted, func(i, j int) bool {
-			if sorted[i].OutDegree != sorted[j].OutDegree {
-				return sorted[i].OutDegree > sorted[j].OutDegree
-			}
-			return sorted[i].ID < sorted[j].ID
-		})
-
-		for _, c := range sorted {
-			elemName := c.ID
-			if len(elemName) > 22 {
-				elemName = elemName[:19] + "..."
-			}
-			fmt.Fprintf(&sb, "%-22s | %9d | %10d | %11.2f | %9.2f\n",
-				elemName, c.InDegree, c.OutDegree, c.Betweenness, c.Closeness)
-		}
-		sb.WriteString("\n")
-	}
-
 	return sb.String()
+}
+
+// writeGraphCycles lists the cycles, or says that there are none.
+func writeGraphCycles(sb *strings.Builder, result *graph.GraphAnalysis) {
+	if len(result.Cycles) == 0 {
+		sb.WriteString("No cycles detected (valid DAG)\n\n")
+		return
+	}
+	fmt.Fprintf(sb, "Cycles Found: %d\n", len(result.Cycles))
+	sb.WriteString("--------\n")
+	for idx, cycle := range result.Cycles {
+		fmt.Fprintf(sb, "Cycle %d (length %d): %s\n", idx+1, cycle.Length, strings.Join(cycle.Elements, " → "))
+	}
+	sb.WriteString("\n")
+}
+
+// writeGraphComponents lists the strongly connected components that are cycles.
+func writeGraphComponents(sb *strings.Builder, result *graph.GraphAnalysis) {
+	if len(result.Components) == 0 {
+		return
+	}
+	cycleCount := 0
+	for _, comp := range result.Components {
+		if comp.IsCycle {
+			cycleCount++
+		}
+	}
+	fmt.Fprintf(sb, "Strongly Connected Components: %d\n", len(result.Components))
+	if cycleCount > 0 {
+		fmt.Fprintf(sb, "  (includes %d cycle(s))\n", cycleCount)
+	}
+	sb.WriteString("--------\n")
+	for _, comp := range result.Components {
+		if comp.IsCycle {
+			fmt.Fprintf(sb, "Component %d (CYCLE): %v\n", comp.ID+1, comp.Elements)
+		}
+	}
+	sb.WriteString("\n")
+}
+
+// writeGraphCentrality writes the centrality table, the elements with the most
+// outgoing relationships first.
+func writeGraphCentrality(sb *strings.Builder, result *graph.GraphAnalysis) {
+	if len(result.Centrality) == 0 {
+		return
+	}
+	sb.WriteString("Centrality Metrics\n")
+	sb.WriteString("------------------\n")
+	sb.WriteString("Element                | In-Degree | Out-Degree | Betweenness | Closeness\n")
+	sb.WriteString("---------------------- | --------- | ---------- | ----------- | ---------\n")
+
+	sorted := make([]graph.Centrality, len(result.Centrality))
+	copy(sorted, result.Centrality)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].OutDegree != sorted[j].OutDegree {
+			return sorted[i].OutDegree > sorted[j].OutDegree
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+
+	for _, c := range sorted {
+		elemName := c.ID
+		if len(elemName) > 22 {
+			elemName = elemName[:19] + "..."
+		}
+		fmt.Fprintf(sb, "%-22s | %9d | %10d | %11.2f | %9.2f\n",
+			elemName, c.InDegree, c.OutDegree, c.Betweenness, c.Closeness)
+	}
+	sb.WriteString("\n")
 }
