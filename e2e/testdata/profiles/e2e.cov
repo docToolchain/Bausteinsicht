@@ -1,0 +1,4 @@
+mode: set
+github.com/docToolchain/Bausteinsicht/internal/a/a.go:14.2,15.10 1 1
+github.com/docToolchain/Bausteinsicht/internal/a/a.go:10.20,12.3 2 1
+github.com/docToolchain/Bausteinsicht/cmd/bausteinsicht/main.go:7.1,9.2 2 1

@@ -29,9 +29,21 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run tests with coverage
-        run: |
-          go test -v -coverprofile=coverage.out -covermode=atomic ./...
+      # coverage.out is the unit coverage plus the coverage of the e2e tests: they
+      # run the built binary, so scripts/coverage-for-sonar.sh instruments it, runs
+      # them with it and merges both profiles (#814).
+      - name: Run tests with coverage (unit and e2e)
+        run: scripts/coverage-for-sonar.sh coverage.out
+
+      - name: Keep the unit, e2e and merged coverage profiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-profiles
+          path: |
+            coverage.out
+            coverage.out.unit
+            coverage.out.e2e
+          retention-days: 14
 
       - name: Run Go security checks
         run: |
