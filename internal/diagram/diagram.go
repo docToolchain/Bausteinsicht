@@ -372,15 +372,24 @@ var (
 // writePlantUML and writeMermaid share this.
 func writeC4Element(b *strings.Builder, e elemEntry, indent string, esc textEscaper) {
 	macro := e.Macro
-	if e.Elem.Technology != "" {
-		fmt.Fprintf(b, "%s%s(%s, \"%s\", \"%s\", \"%s\")\n",
-			indent, macro, sanitizeID(e.ID),
-			esc(e.Elem.Title), esc(e.Elem.Technology), esc(e.Elem.Description))
-	} else {
-		fmt.Fprintf(b, "%s%s(%s, \"%s\", \"%s\")\n",
-			indent, macro, sanitizeID(e.ID),
-			esc(e.Elem.Title), esc(e.Elem.Description))
+	id, title, desc := sanitizeID(e.ID), esc(e.Elem.Title), esc(e.Elem.Description)
+	switch {
+	case e.Elem.Technology != "":
+		fmt.Fprintf(b, "%s%s(%s, \"%s\", \"%s\", \"%s\")\n", indent, macro, id, title, esc(e.Elem.Technology), desc)
+	case hasTechnologySlot(macro) && e.Elem.Description != "":
+		// The technology comes before the description in these macros: an empty
+		// technology keeps the description in its own slot (#828).
+		fmt.Fprintf(b, "%s%s(%s, \"%s\", \"\", \"%s\")\n", indent, macro, id, title, desc)
+	default:
+		fmt.Fprintf(b, "%s%s(%s, \"%s\", \"%s\")\n", indent, macro, id, title, desc)
 	}
+}
+
+// hasTechnologySlot reports whether a C4 macro takes the technology as its third
+// argument and the description as its fourth: Container and Component with their
+// Db, Queue and _Ext variants. Person and System take the description third.
+func hasTechnologySlot(macro string) bool {
+	return strings.HasPrefix(macro, "Container") || strings.HasPrefix(macro, "Component")
 }
 
 // boundary is the C4 boundary box of a scoped view: its macro and display title.
