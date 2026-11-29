@@ -22,6 +22,22 @@ func (m *BausteinsichtModel) AddView(key string, view View) error {
 		m.Views = make(map[string]View)
 	}
 
+	if err := m.checkViewReferences(view); err != nil {
+		return err
+	}
+
+	if existingView, exists := m.Views[key]; exists {
+		m.Views[key] = mergeView(existingView, view)
+	} else {
+		// New view: use as-is
+		m.Views[key] = view
+	}
+	return nil
+}
+
+// checkViewReferences returns an error if the scope or an include entry of view
+// names an element that does not exist.
+func (m *BausteinsichtModel) checkViewReferences(view View) error {
 	// Validate scope exists (if specified)
 	if view.Scope != "" {
 		if _, err := Resolve(m, view.Scope); err != nil {
@@ -32,49 +48,43 @@ func (m *BausteinsichtModel) AddView(key string, view View) error {
 	// Validate all include elements exist
 	for _, include := range view.Include {
 		// Skip wildcard patterns — they're validated at render time
-		if include == "" || (len(include) > 0 && include[len(include)-1] == '*') {
+		if include == "" || include[len(include)-1] == '*' {
 			continue
 		}
 		if _, err := Resolve(m, include); err != nil {
 			return fmt.Errorf("include %q not found: %w", include, err)
 		}
 	}
-
-	// Check if view already exists
-	existingView, exists := m.Views[key]
-	if exists {
-		// Merge: keep existing fields, override with new values, merge include lists
-		if view.Title != "" {
-			existingView.Title = view.Title
-		}
-		if view.Scope != "" {
-			existingView.Scope = view.Scope
-		}
-		if view.Description != "" {
-			existingView.Description = view.Description
-		}
-		if view.Layout != "" {
-			existingView.Layout = view.Layout
-		}
-		// Merge include lists: keep the existing order, append new entries
-		// (deduplicated), so a saved model is not reordered.
-		seen := make(map[string]bool, len(existingView.Include)+len(view.Include))
-		for _, elem := range existingView.Include {
-			seen[elem] = true
-		}
-		for _, elem := range view.Include {
-			if !seen[elem] {
-				seen[elem] = true
-				existingView.Include = append(existingView.Include, elem)
-			}
-		}
-		m.Views[key] = existingView
-	} else {
-		// New view: use as-is
-		m.Views[key] = view
-	}
-
 	return nil
+}
+
+// mergeView keeps the fields of an existing view, overrides them with the ones
+// that update sets, and merges the include lists: the existing order is kept and
+// new entries are appended (deduplicated), so a saved model is not reordered.
+func mergeView(existing, update View) View {
+	if update.Title != "" {
+		existing.Title = update.Title
+	}
+	if update.Scope != "" {
+		existing.Scope = update.Scope
+	}
+	if update.Description != "" {
+		existing.Description = update.Description
+	}
+	if update.Layout != "" {
+		existing.Layout = update.Layout
+	}
+	seen := make(map[string]bool, len(existing.Include)+len(update.Include))
+	for _, elem := range existing.Include {
+		seen[elem] = true
+	}
+	for _, elem := range update.Include {
+		if !seen[elem] {
+			seen[elem] = true
+			existing.Include = append(existing.Include, elem)
+		}
+	}
+	return existing
 }
 
 // AddSpecificationElement adds an element kind to the specification.
