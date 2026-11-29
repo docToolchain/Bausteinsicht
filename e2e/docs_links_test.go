@@ -83,7 +83,7 @@ func TestDocsDownloadNamesMatchTheRelease(t *testing.T) {
 	if !strings.Contains(string(config), `name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"`) {
 		t.Fatal("the archive name template of .goreleaser.yml changed; update the documentation and this test")
 	}
-	valid := regexp.MustCompile(`^Bausteinsicht_(\$\{?[A-Za-z_]+\}?|\$\w+|<version>|\d+\.\d+\.\d+)_(linux|darwin|windows)_(amd64|arm64|arm)\.(tar\.gz|zip)$`)
+	valid := regexp.MustCompile(`^Bausteinsicht_(\$\{?[A-Za-z_]+\}?|<version>|\d+\.\d+\.\d+)_(linux|darwin|windows|\$\{?[A-Za-z_]+\}?)_(amd64|arm64|arm|\$\{?[A-Za-z_]+\}?)\.(tar\.gz|zip)$`)
 	asset := regexp.MustCompile(`releases/(?:latest/)?download/(?:[^/\s"]+/)?([^\s"'\]\[]+)`)
 	found := 0
 	for _, doc := range userDocs(t) {

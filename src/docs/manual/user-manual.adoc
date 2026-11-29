@@ -15,33 +15,7 @@ You define your architecture in a text file, and Bausteinsicht generates and upd
 
 === Installation
 
-==== Build from Source
-
-[source,bash]
-----
-git clone https://github.com/docToolchain/Bausteinsicht.git
-cd Bausteinsicht
-go build -o bausteinsicht ./cmd/bausteinsicht/
-----
-
-Move the binary to a directory in your `PATH`:
-
-[source,bash]
-----
-sudo mv bausteinsicht /usr/local/bin/
-----
-
-Verify the installation:
-
-[source,bash]
-----
-bausteinsicht --version
-----
-
-==== Prerequisites
-
-* https://www.drawio.com/[draw.io Desktop] or the VS Code draw.io extension
-* A text editor with JSON support (VS Code recommended for autocompletion via JSON Schema)
+See link:installation.html[Installation]: download a release for Linux, macOS or Windows, put it on your `PATH`, and install draw.io to open the diagrams. Go is only needed to build from source.
 
 === Quick Start
 
@@ -436,6 +410,7 @@ The model file references a JSON Schema for IDE autocompletion and validation:
 
 This enables autocompletion in VS Code, IntelliJ, and other editors without plugins.
 
+[[troubleshooting]]
 === Troubleshooting
 
 ==== "no such file or directory" on sync
@@ -473,6 +448,7 @@ No additional configuration is required on native Windows — xvfb, D-Bus, and `
 
 NOTE: If you run Bausteinsicht inside **WSL2**, treat it as a Linux environment: xvfb, D-Bus, and `--no-sandbox` apply as described below.
 
+[[export-headless]]
 ==== PNG/SVG export fails in headless or container environments
 
 The `bausteinsicht export` command uses the draw.io Desktop CLI (Electron app) to render images.
@@ -585,7 +561,7 @@ NOTE: Image export requires the draw.io Desktop CLI.
 In containers, the `drawio-export` wrapper handles headless rendering via xvfb.
 See <<troubleshooting>> for common export issues.
 
-[[troubleshooting]]
+[[command-reference]]
 === Command Reference
 
 See the link:../spec/02_cli_specification.html[CLI Specification] for full command details.
