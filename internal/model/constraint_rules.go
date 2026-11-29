@@ -78,7 +78,7 @@ func CheckConstraint(c Constraint) []ConstraintProblem {
 		}
 	case ruleRequiredField:
 		if c.ElementKind == "" && c.Tag == "" {
-			need("", `rule ruleRequiredField needs an element-kind or tag selector`)
+			need("", fmt.Sprintf("rule %q needs an element-kind or tag selector", c.Rule))
 		}
 		switch c.Field {
 		case "description", "technology", "title":
@@ -91,7 +91,7 @@ func CheckConstraint(c Constraint) []ConstraintProblem {
 		}
 	case ruleTechnologyAllowed:
 		if c.ElementKind == "" && c.Tag == "" {
-			need("", `rule ruleTechnologyAllowed needs an element-kind or tag selector`)
+			need("", fmt.Sprintf("rule %q needs an element-kind or tag selector", c.Rule))
 		}
 		if len(c.Technologies) == 0 {
 			need("technologies", "technologies must list at least one allowed technology")
