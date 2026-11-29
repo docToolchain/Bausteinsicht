@@ -9,6 +9,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const (
+	flagOutputFormat = "output-format"
+)
+
 func newSnapshotListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -19,14 +23,14 @@ func newSnapshotListCmd() *cobra.Command {
 
 	// The global --format (text|json) selects the output; --output-format is the
 	// older spelling with the table default (#425) and wins when it is given.
-	cmd.Flags().String("output-format", "table", "Output format: table or json (the global --format json also selects json)")
+	cmd.Flags().String(flagOutputFormat, "table", "Output format: table or json (the global --format json also selects json)")
 
 	return cmd
 }
 
 func runSnapshotList(cmd *cobra.Command, _ []string) error {
-	format, _ := cmd.Flags().GetString("output-format")
-	if global, _ := cmd.Flags().GetString("format"); !cmd.Flags().Changed("output-format") && global == "json" {
+	format, _ := cmd.Flags().GetString(flagOutputFormat)
+	if global, _ := cmd.Flags().GetString("format"); !cmd.Flags().Changed(flagOutputFormat) && global == "json" {
 		format = "json"
 	}
 

@@ -5,6 +5,11 @@ import (
 	"unicode"
 )
 
+const (
+	placeholderBase      = "{base}"
+	placeholderBaseUpper = "{BASE}"
+)
+
 // ExpandPattern takes a pattern definition and applies variable substitution
 // to generate concrete elements and relationships.
 // baseID is used for {base}, title is used for {Title} and {BASE}.
@@ -14,9 +19,9 @@ func ExpandPattern(pattern PatternDefinition, baseID, title string) ([]Element, 
 	}
 
 	vars := map[string]string{
-		"{base}":  baseID,
-		"{Title}": toTitleCase(title),
-		"{BASE}":  strings.ToUpper(baseID),
+		placeholderBase:      baseID,
+		"{Title}":            toTitleCase(title),
+		placeholderBaseUpper: strings.ToUpper(baseID),
 	}
 
 	// Expand elements (including nested children)
@@ -65,8 +70,8 @@ func expandPatternElement(tmpl PatternElement, vars map[string]string) Element {
 // ExpandPatternIDs applies variable substitution to element and relationship IDs
 func ExpandPatternIDs(pattern PatternDefinition, baseID string) ([]string, []string, error) {
 	vars := map[string]string{
-		"{base}": baseID,
-		"{BASE}": strings.ToUpper(baseID),
+		placeholderBase:      baseID,
+		placeholderBaseUpper: strings.ToUpper(baseID),
 	}
 
 	var elemIDs []string
@@ -115,7 +120,7 @@ func toTitleCase(s string) string {
 // ExpandPatternIDs lists every ID including the children, so it cannot be
 // paired with the result of ExpandPattern.
 func ExpandPatternTopLevelIDs(pattern PatternDefinition, baseID string) []string {
-	vars := map[string]string{"{base}": baseID, "{BASE}": strings.ToUpper(baseID)}
+	vars := map[string]string{placeholderBase: baseID, placeholderBaseUpper: strings.ToUpper(baseID)}
 	ids := make([]string, len(pattern.Elements))
 	for i, tmpl := range pattern.Elements {
 		ids[i] = replaceVars(tmpl.ID, vars)

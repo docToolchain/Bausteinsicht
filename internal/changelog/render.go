@@ -8,6 +8,10 @@ import (
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 )
 
+const (
+	dateLayout = "2006-01-02"
+)
+
 // RenderMarkdown renders the changelog as Markdown
 func RenderMarkdown(cl *Changelog) string {
 	var sb strings.Builder
@@ -19,8 +23,8 @@ func RenderMarkdown(cl *Changelog) string {
 	if !cl.From.Date.IsZero() && !cl.To.Date.IsZero() {
 		dateRange = fmt.Sprintf("%s → %s (%s → %s)",
 			cl.From.Ref, cl.To.Ref,
-			cl.From.Date.Format("2006-01-02"),
-			cl.To.Date.Format("2006-01-02"))
+			cl.From.Date.Format(dateLayout),
+			cl.To.Date.Format(dateLayout))
 	}
 	fmt.Fprintf(&sb, "## %s\n\n", dateRange)
 
@@ -116,8 +120,8 @@ func RenderAsciiDoc(cl *Changelog) string {
 	if !cl.From.Date.IsZero() && !cl.To.Date.IsZero() {
 		dateRange = fmt.Sprintf("%s → %s (%s → %s)",
 			cl.From.Ref, cl.To.Ref,
-			cl.From.Date.Format("2006-01-02"),
-			cl.To.Date.Format("2006-01-02"))
+			cl.From.Date.Format(dateLayout),
+			cl.To.Date.Format(dateLayout))
 	}
 	fmt.Fprintf(&sb, "== %s\n\n", dateRange)
 

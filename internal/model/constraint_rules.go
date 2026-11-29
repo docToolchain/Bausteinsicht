@@ -2,16 +2,31 @@ package model
 
 import "fmt"
 
+const (
+	ruleAllowedRelationship = "allowed-relationship"
+	ruleMaxDepth            = "max-depth"
+	ruleNoRelationship      = "no-relationship"
+	ruleRequiredField       = "required-field"
+	ruleTechnologyAllowed   = "technology-allowed"
+	keyFromKind             = "from-kind"
+	keyFromTag              = "from-tag"
+	keyToKind               = "to-kind"
+	keyToTag                = "to-tag"
+	keyFromKinds            = "from-kinds"
+	keyFromTags             = "from-tags"
+	keyElementKind          = "element-kind"
+)
+
 // ConstraintRules lists the rule names a Constraint may use, sorted. It is the
 // single source for `validate`, the JSON Schema enum and the lint engine's
 // own test, which checks that every name is evaluated (#689).
 var ConstraintRules = []string{
-	"allowed-relationship",
-	"max-depth",
+	ruleAllowedRelationship,
+	ruleMaxDepth,
 	"no-circular-dependency",
-	"no-relationship",
-	"required-field",
-	"technology-allowed",
+	ruleNoRelationship,
+	ruleRequiredField,
+	ruleTechnologyAllowed,
 }
 
 // IsConstraintRule reports whether rule is one of ConstraintRules.
@@ -34,12 +49,12 @@ type ConstraintProblem struct {
 // rule reads; "rule", "id" and "description" are read by every rule. It is the
 // base of the "field of another rule" warning (#727).
 var constraintFields = map[string][]string{
-	"no-relationship":        {"from", "from-tag", "from-kind", "to", "to-tag", "to-kind"},
-	"allowed-relationship":   {"from", "from-tag", "from-kind", "from-tags", "from-kinds", "to", "to-tag", "to-kind"},
-	"required-field":         {"element-kind", "tag", "field"},
-	"max-depth":              {"max"},
+	ruleNoRelationship:       {"from", keyFromTag, keyFromKind, "to", keyToTag, keyToKind},
+	ruleAllowedRelationship:  {"from", keyFromTag, keyFromKind, keyFromTags, keyFromKinds, "to", keyToTag, keyToKind},
+	ruleRequiredField:        {keyElementKind, "tag", "field"},
+	ruleMaxDepth:             {"max"},
 	"no-circular-dependency": {},
-	"technology-allowed":     {"element-kind", "tag", "technologies"},
+	ruleTechnologyAllowed:    {keyElementKind, "tag", "technologies"},
 }
 
 // CheckConstraint returns what is missing in the definition of c for its rule:
@@ -50,9 +65,9 @@ func CheckConstraint(c Constraint) []ConstraintProblem {
 	var ps []ConstraintProblem
 	need := func(field, msg string) { ps = append(ps, ConstraintProblem{Field: field, Message: msg}) }
 	switch c.Rule {
-	case "no-relationship", "allowed-relationship":
+	case ruleNoRelationship, ruleAllowedRelationship:
 		fromSet := c.From != "" || c.FromTag != "" || c.FromKind != ""
-		if c.Rule == "allowed-relationship" {
+		if c.Rule == ruleAllowedRelationship {
 			fromSet = fromSet || len(c.FromTags) > 0 || len(c.FromKinds) > 0
 		}
 		if !fromSet {
@@ -61,22 +76,22 @@ func CheckConstraint(c Constraint) []ConstraintProblem {
 		if c.To == "" && c.ToTag == "" && c.ToKind == "" {
 			need("", fmt.Sprintf("rule %q needs a to selector (to, to-tag or to-kind)", c.Rule))
 		}
-	case "required-field":
+	case ruleRequiredField:
 		if c.ElementKind == "" && c.Tag == "" {
-			need("", `rule "required-field" needs an element-kind or tag selector`)
+			need("", `rule ruleRequiredField needs an element-kind or tag selector`)
 		}
 		switch c.Field {
 		case "description", "technology", "title":
 		default:
 			need("field", fmt.Sprintf("field %q must be one of description, technology, title", c.Field))
 		}
-	case "max-depth":
+	case ruleMaxDepth:
 		if c.Max < 1 {
 			need("max", fmt.Sprintf("max must be at least 1, got %d", c.Max))
 		}
-	case "technology-allowed":
+	case ruleTechnologyAllowed:
 		if c.ElementKind == "" && c.Tag == "" {
-			need("", `rule "technology-allowed" needs an element-kind or tag selector`)
+			need("", `rule ruleTechnologyAllowed needs an element-kind or tag selector`)
 		}
 		if len(c.Technologies) == 0 {
 			need("technologies", "technologies must list at least one allowed technology")
@@ -93,17 +108,17 @@ func UnusedConstraintFields(c Constraint) []string {
 		return nil
 	}
 	set := map[string]bool{
-		"from": c.From != "", "from-tag": c.FromTag != "", "from-kind": c.FromKind != "",
-		"from-tags": len(c.FromTags) > 0, "from-kinds": len(c.FromKinds) > 0,
-		"to": c.To != "", "to-tag": c.ToTag != "", "to-kind": c.ToKind != "",
-		"element-kind": c.ElementKind != "", "tag": c.Tag != "", "field": c.Field != "",
+		"from": c.From != "", keyFromTag: c.FromTag != "", keyFromKind: c.FromKind != "",
+		keyFromTags: len(c.FromTags) > 0, keyFromKinds: len(c.FromKinds) > 0,
+		"to": c.To != "", keyToTag: c.ToTag != "", keyToKind: c.ToKind != "",
+		keyElementKind: c.ElementKind != "", "tag": c.Tag != "", "field": c.Field != "",
 		"max": c.Max != 0, "technologies": len(c.Technologies) > 0,
 	}
 	for _, f := range used {
 		delete(set, f)
 	}
 	var unused []string
-	for _, f := range []string{"from", "from-tag", "from-kind", "from-tags", "from-kinds", "to", "to-tag", "to-kind", "element-kind", "tag", "field", "max", "technologies"} {
+	for _, f := range []string{"from", keyFromTag, keyFromKind, keyFromTags, keyFromKinds, "to", keyToTag, keyToKind, keyElementKind, "tag", "field", "max", "technologies"} {
 		if set[f] {
 			unused = append(unused, f)
 		}

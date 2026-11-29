@@ -7,6 +7,10 @@ import (
 	"github.com/beevik/etree"
 )
 
+const (
+	fontClose = "</font>"
+)
+
 // Label color constants for technology and description lines.
 // These are light enough to be readable on dark C4 backgrounds (#08427B,
 // #1168BD, #438DD5) while still providing contrast on the lighter
@@ -34,7 +38,7 @@ func GenerateLabel(title, technology, description string) string {
 		b.WriteString("<br><font color=\"" + techColor + "\"><i>[" + escapeHTML(technology) + "]</i></font>")
 	}
 	if description != "" {
-		b.WriteString("<br><font color=\"" + descColor + "\" style=\"font-size:11px\">" + escapeHTML(truncateText(description, maxLabelDescLen)) + "</font>")
+		b.WriteString("<br><font color=\"" + descColor + "\" style=\"font-size:11px\">" + escapeHTML(truncateText(description, maxLabelDescLen)) + fontClose)
 	}
 	return b.String()
 }
@@ -120,13 +124,13 @@ func parseFontSegments(s string) []fontSegment {
 			break
 		}
 		textStart := tagClose + 1
-		endFont := strings.Index(s[textStart:], "</font>")
+		endFont := strings.Index(s[textStart:], fontClose)
 		if endFont < 0 {
 			break
 		}
 		text := s[textStart : textStart+endFont]
 		segments = append(segments, fontSegment{color: color, text: text})
-		s = s[textStart+endFont+len("</font>"):]
+		s = s[textStart+endFont+len(fontClose):]
 	}
 	return segments
 }

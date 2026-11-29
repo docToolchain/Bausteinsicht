@@ -7,6 +7,10 @@ import (
 	"github.com/beevik/etree"
 )
 
+const (
+	styleHTML = "html=1"
+)
+
 // ElementData holds the data needed to create or update an element.
 type ElementData struct {
 	ID          string            // bausteinsicht_id (e.g., "webshop.api")
@@ -75,7 +79,7 @@ func (p *Page) CreateElement(data ElementData, style string) error {
 	// HTML labels require html=1 in the cell style; without it draw.io renders
 	// the raw markup as plain text. This guard covers elements whose kind has no
 	// template entry and therefore receives an empty style fallback.
-	if data.SubCells == nil && !strings.Contains(style, "html=1") {
+	if data.SubCells == nil && !strings.Contains(style, styleHTML) {
 		if style != "" && !strings.HasSuffix(style, ";") {
 			style += ";"
 		}
@@ -153,7 +157,7 @@ func createTextSubCell(root *etree.Element, id, parentID, value string, sub *Sub
 	// to the parent element. This lets users grab the whole shape at once.
 	// overflow=hidden clips text at the fixed sub-cell boundary; the full
 	// content remains accessible via the element's tooltip attribute.
-	style := setStyleFlags(sub.Style, "pointerEvents=0", "overflow=hidden", "html=1")
+	style := setStyleFlags(sub.Style, "pointerEvents=0", "overflow=hidden", styleHTML)
 	cell.CreateAttr("style", style)
 	cell.CreateAttr("vertex", "1")
 	cell.CreateAttr("connectable", "0")
@@ -316,7 +320,7 @@ func updateSubCells(root *etree.Element, parentCellID string, cells map[string]*
 // This migrates older sub-cells that were created before these flags existed.
 func ensureSubCellStyle(cell *etree.Element) {
 	style := cell.SelectAttrValue("style", "")
-	updated := setStyleFlags(style, "pointerEvents=0", "overflow=hidden", "html=1")
+	updated := setStyleFlags(style, "pointerEvents=0", "overflow=hidden", styleHTML)
 	if updated != style {
 		setAttr(cell, "style", updated)
 	}
