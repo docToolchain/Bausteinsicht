@@ -1,0 +1,37 @@
+:jbake-title: Start here
+:jbake-type: page_toc
+:jbake-status: published
+:jbake-menu: manual
+:jbake-order: 0
+
+ifndef::imagesdir[:imagesdir: ../../images]
+
+:toc:
+
+= Start here
+
+Bausteinsicht keeps an architecture in a text file (`architecture.jsonc`) and draws it in the free diagram editor https://www.drawio.com/[draw.io]. You change either side and run `bausteinsicht sync`; the other side follows. The documentation is for different readers, so here is which page to read in which order.
+
+== Beginner: from nothing to a first diagram (about 30 minutes)
+
+. link:installation.html[Installation]: the program for your system, and draw.io.
+. link:../tutorial/01_getting_started.html[Tutorial 1, Getting Started]: `init`, `sync`, open the diagram.
+. link:../tutorial/02_modeling.html[Tutorial 2, Modeling]: elements, relationships and views of your own architecture.
+. link:../tutorial/03_drawio_roundtrip.html[Tutorial 3, The draw.io round-trip]: change the diagram and bring it back into the model.
+
+When something does not work: the link:user-manual.html#troubleshooting[troubleshooting] section of the user manual.
+
+== Intermediate: use it every day
+
+* link:../tutorial/04_exports.html[Tutorial 4, Exports]: images, PlantUML, Mermaid, tables.
+* link:user-manual.html[User manual]: daily workflow, multi-view architecture, templates, validation, landscape from several models.
+
+== Advanced: automate and analyze
+
+* link:../tutorial/05_analysis_evolution.html[Tutorial 5, Analysis and evolution] (advanced): health, diff, snapshots, constraints.
+* link:../tutorial/06_ai_workflows.html[Tutorial 6, AI and automation workflows] (advanced).
+* Reference: link:../spec/02_cli_specification.html[CLI specification], link:../spec/03_data_models.html[data models], link:../spec/05_sync_specification.html[sync specification].
+
+== A rule that saves trouble
+
+Use **one model per directory**: the model, its diagram (`architecture.drawio`) and its sync state (`.bausteinsicht-sync`) belong together. Several perspectives on one architecture are *views* (one page each in the diagram), not several models.
