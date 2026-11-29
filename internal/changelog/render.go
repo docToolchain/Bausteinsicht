@@ -56,55 +56,37 @@ func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 	sb.WriteString(syn.title)
 	fmt.Fprintf(&sb, "%s%s\n\n", syn.h2, changelogDateRange(cl))
 
-	if n := cl.Elements.CountAdded(); n > 0 {
-		fmt.Fprintf(&sb, "%sAdded (%d elements)\n", syn.h3, n)
+	writeChangelogSection(&sb, syn.h3, "Added (%d elements)", cl.Elements.CountAdded(), func() {
 		for _, change := range cl.Elements.Added {
 			if change.ToBe != nil {
 				sb.WriteString(syn.addedElement(change.ID, change.ToBe.Kind, change.ToBe.Title, change.ToBe.Description))
 			}
 		}
-		sb.WriteString("\n")
-	}
-	if n := cl.Elements.CountRemoved(); n > 0 {
-		fmt.Fprintf(&sb, "%sRemoved (%d elements)\n", syn.h3, n)
+	})
+	writeChangelogSection(&sb, syn.h3, "Removed (%d elements)", cl.Elements.CountRemoved(), func() {
 		for _, change := range cl.Elements.Removed {
 			if change.AsIs != nil {
 				sb.WriteString(syn.removedElement(change.ID, change.AsIs.Kind, change.AsIs.Title, change.AsIs.Description))
 			}
 		}
-		sb.WriteString("\n")
-	}
-	if n := cl.Elements.CountChanged(); n > 0 {
-		fmt.Fprintf(&sb, "%sChanged (%d elements)\n", syn.h3, n)
+	})
+	writeChangelogSection(&sb, syn.h3, "Changed (%d elements)", cl.Elements.CountChanged(), func() {
 		for _, change := range cl.Elements.Changed {
 			if change.AsIs != nil && change.ToBe != nil {
 				sb.WriteString(syn.changedElement(change.ID, renderElementChanges(*change.AsIs, *change.ToBe)))
 			}
 		}
-		sb.WriteString("\n")
-	}
-	if n := cl.Relationships.CountAddedRelationships(); n > 0 {
-		fmt.Fprintf(&sb, "%sNew Relationships (%d)\n", syn.h3, n)
+	})
+	writeChangelogSection(&sb, syn.h3, "New Relationships (%d)", cl.Relationships.CountAddedRelationships(), func() {
 		for _, change := range cl.Relationships.Added {
-			label := ""
-			if change.ToBe != nil && change.ToBe.Label != "" {
-				label = fmt.Sprintf(" (%s)", change.ToBe.Label)
-			}
-			sb.WriteString(syn.addedRelationship(change.From, change.To, label))
+			sb.WriteString(syn.addedRelationship(change.From, change.To, relationshipLabelSuffix(change.ToBe)))
 		}
-		sb.WriteString("\n")
-	}
-	if n := cl.Relationships.CountRemovedRelationships(); n > 0 {
-		fmt.Fprintf(&sb, "%sRemoved Relationships (%d)\n", syn.h3, n)
+	})
+	writeChangelogSection(&sb, syn.h3, "Removed Relationships (%d)", cl.Relationships.CountRemovedRelationships(), func() {
 		for _, change := range cl.Relationships.Removed {
-			label := ""
-			if change.AsIs != nil && change.AsIs.Label != "" {
-				label = fmt.Sprintf(" (%s)", change.AsIs.Label)
-			}
-			sb.WriteString(syn.removedRelationship(change.From, change.To, label))
+			sb.WriteString(syn.removedRelationship(change.From, change.To, relationshipLabelSuffix(change.AsIs)))
 		}
-		sb.WriteString("\n")
-	}
+	})
 
 	if cl.Elements.CountAdded() == 0 && cl.Elements.CountRemoved() == 0 &&
 		cl.Elements.CountChanged() == 0 && cl.Relationships.CountAddedRelationships() == 0 &&
@@ -112,6 +94,26 @@ func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 		sb.WriteString("No architectural changes detected.\n")
 	}
 	return sb.String()
+}
+
+// writeChangelogSection writes the heading of a section and, through entries,
+// its lines, if the section has any entries (n > 0).
+func writeChangelogSection(sb *strings.Builder, h3, title string, n int, entries func()) {
+	if n == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "%s"+title+"\n", h3, n)
+	entries()
+	sb.WriteString("\n")
+}
+
+// relationshipLabelSuffix is the label of a relationship in parentheses, with a
+// leading space, or "" if there is none.
+func relationshipLabelSuffix(rel *model.Relationship) string {
+	if rel == nil || rel.Label == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (%s)", rel.Label)
 }
 
 // changelogDateRange is the title of the changelog: the two refs, with their
