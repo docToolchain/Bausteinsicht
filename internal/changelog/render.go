@@ -15,39 +15,38 @@ const (
 // RenderMarkdown renders the changelog as Markdown
 func RenderMarkdown(cl *Changelog) string {
 	return renderChangelog(cl, changelogSyntax{
-		title: "# Architecture Changelog\n\n",
-		h2:    "## ",
-		h3:    "### ",
-		addedElement: func(id, kind, title, desc string) string {
-			if desc != "" {
-				desc = fmt.Sprintf(" _{%s}_", desc)
-			}
-			return fmt.Sprintf("- **%s** `[%s]` — %s%s\n", id, kind, title, desc)
-		},
-		removedElement: func(id, kind, title, desc string) string {
-			if desc != "" {
-				desc = fmt.Sprintf(" _{%s}_", desc)
-			}
-			return fmt.Sprintf("- ~~**%s**~~ `[%s]` — %s%s\n", id, kind, title, desc)
-		},
-		changedElement: func(id, changes string) string { return fmt.Sprintf("- **%s** — %s\n", id, changes) },
-		addedRelationship: func(from, to, label string) string {
-			return fmt.Sprintf("- %s → %s%s\n", from, to, label)
-		},
-		removedRelationship: func(from, to, label string) string {
-			return fmt.Sprintf("- ~~%s → %s~~%s\n", from, to, label)
-		},
+		title:               "# Architecture Changelog\n\n",
+		h2:                  "## ",
+		h3:                  "### ",
+		descriptionFmt:      " _{%s}_",
+		addedElement:        "- **%s** `[%s]` — %s%s\n",
+		removedElement:      "- ~~**%s**~~ `[%s]` — %s%s\n",
+		changedElement:      "- **%s** — %s\n",
+		addedRelationship:   "- %s → %s%s\n",
+		removedRelationship: "- ~~%s → %s~~%s\n",
 	})
 }
 
 // changelogSyntax holds what differs between the Markdown and the AsciiDoc
-// changelog: the heading markers and how one entry of each kind is written
-// (every function returns the line with its line break).
+// changelog: the heading markers and the format of one entry of each kind
+// (with its line break). descriptionFmt decorates a description that is not
+// empty; an element is written with its ID, kind, title and description, a
+// changed element with its ID and changes, a relationship with its ends and
+// label.
 type changelogSyntax struct {
 	title, h2, h3                          string
-	addedElement, removedElement           func(id, kind, title, desc string) string
-	changedElement                         func(id, changes string) string
-	addedRelationship, removedRelationship func(from, to, label string) string
+	descriptionFmt                         string
+	addedElement, removedElement           string
+	changedElement                         string
+	addedRelationship, removedRelationship string
+}
+
+// decorateDescription is the description in the syntax's form, or "" if empty.
+func (syn changelogSyntax) decorateDescription(desc string) string {
+	if desc == "" {
+		return ""
+	}
+	return fmt.Sprintf(syn.descriptionFmt, desc)
 }
 
 // renderChangelog writes the changelog in the given syntax.
@@ -59,32 +58,32 @@ func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 	writeChangelogSection(&sb, syn.h3, "Added (%d elements)", cl.Elements.CountAdded(), func() {
 		for _, change := range cl.Elements.Added {
 			if change.ToBe != nil {
-				sb.WriteString(syn.addedElement(change.ID, change.ToBe.Kind, change.ToBe.Title, change.ToBe.Description))
+				sb.WriteString(fmt.Sprintf(syn.addedElement, change.ID, change.ToBe.Kind, change.ToBe.Title, syn.decorateDescription(change.ToBe.Description)))
 			}
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "Removed (%d elements)", cl.Elements.CountRemoved(), func() {
 		for _, change := range cl.Elements.Removed {
 			if change.AsIs != nil {
-				sb.WriteString(syn.removedElement(change.ID, change.AsIs.Kind, change.AsIs.Title, change.AsIs.Description))
+				sb.WriteString(fmt.Sprintf(syn.removedElement, change.ID, change.AsIs.Kind, change.AsIs.Title, syn.decorateDescription(change.AsIs.Description)))
 			}
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "Changed (%d elements)", cl.Elements.CountChanged(), func() {
 		for _, change := range cl.Elements.Changed {
 			if change.AsIs != nil && change.ToBe != nil {
-				sb.WriteString(syn.changedElement(change.ID, renderElementChanges(*change.AsIs, *change.ToBe)))
+				sb.WriteString(fmt.Sprintf(syn.changedElement, change.ID, renderElementChanges(*change.AsIs, *change.ToBe)))
 			}
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "New Relationships (%d)", cl.Relationships.CountAddedRelationships(), func() {
 		for _, change := range cl.Relationships.Added {
-			sb.WriteString(syn.addedRelationship(change.From, change.To, relationshipLabelSuffix(change.ToBe)))
+			sb.WriteString(fmt.Sprintf(syn.addedRelationship, change.From, change.To, relationshipLabelSuffix(change.ToBe)))
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "Removed Relationships (%d)", cl.Relationships.CountRemovedRelationships(), func() {
 		for _, change := range cl.Relationships.Removed {
-			sb.WriteString(syn.removedRelationship(change.From, change.To, relationshipLabelSuffix(change.AsIs)))
+			sb.WriteString(fmt.Sprintf(syn.removedRelationship, change.From, change.To, relationshipLabelSuffix(change.AsIs)))
 		}
 	})
 
@@ -131,28 +130,15 @@ func changelogDateRange(cl *Changelog) string {
 // RenderAsciiDoc renders the changelog as AsciiDoc
 func RenderAsciiDoc(cl *Changelog) string {
 	return renderChangelog(cl, changelogSyntax{
-		title: "= Architecture Changelog\n\n",
-		h2:    "== ",
-		h3:    "=== ",
-		addedElement: func(id, kind, title, desc string) string {
-			if desc != "" {
-				desc = fmt.Sprintf(": %s", desc)
-			}
-			return fmt.Sprintf("* *%s* `[%s]` – %s%s\n", id, kind, title, desc)
-		},
-		removedElement: func(id, kind, title, desc string) string {
-			if desc != "" {
-				desc = fmt.Sprintf(": %s", desc)
-			}
-			return fmt.Sprintf("* [line-through]#*%s* `[%s]` – %s#%s\n", id, kind, title, desc)
-		},
-		changedElement: func(id, changes string) string { return fmt.Sprintf("* *%s* – %s\n", id, changes) },
-		addedRelationship: func(from, to, label string) string {
-			return fmt.Sprintf("* %s → %s%s\n", from, to, label)
-		},
-		removedRelationship: func(from, to, label string) string {
-			return fmt.Sprintf("* [line-through]#%s → %s#%s\n", from, to, label)
-		},
+		title:               "= Architecture Changelog\n\n",
+		h2:                  "== ",
+		h3:                  "=== ",
+		descriptionFmt:      ": %s",
+		addedElement:        "* *%s* `[%s]` – %s%s\n",
+		removedElement:      "* [line-through]#*%s* `[%s]` – %s#%s\n",
+		changedElement:      "* *%s* – %s\n",
+		addedRelationship:   "* %s → %s%s\n",
+		removedRelationship: "* [line-through]#%s → %s#%s\n",
 	})
 }
 
