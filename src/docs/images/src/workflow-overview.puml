@@ -1,0 +1,30 @@
+@startuml workflow-overview
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 14
+skinparam ArrowColor #555555
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #1168bd
+  RoundCorner 12
+}
+skinparam note {
+  BackgroundColor #FFF8DC
+  BorderColor #C9A227
+}
+
+rectangle "**architecture.jsonc**\nthe model: your architecture as text\n(edit it in an editor, review it in git,\nlet an AI agent change it)" as model
+rectangle "**bausteinsicht sync**" as sync #DDEBF7
+rectangle "**architecture.drawio**\nthe diagram: one page per view\n(arrange it and retitle shapes\nin draw.io)" as drawio
+rectangle ".bausteinsicht-sync\nwhat the last sync saw" as state #F4F4F4
+
+model <-right-> sync : "you edit the text;\nsync writes titles and\nshapes back into it"
+sync <-right-> drawio : "sync draws the shapes;\nyou edit the diagram"
+sync .down. state : "reads and writes"
+
+note bottom of sync
+  Changed on one side: the other side follows.
+  Changed on both sides: the model wins.
+end note
+@enduml

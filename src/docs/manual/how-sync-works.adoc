@@ -19,6 +19,8 @@ ifndef::imagesdir[:imagesdir: ../../images]
 
 The model is the source of truth for the structure of the architecture; the diagram is where you arrange it and where you may edit texts.
 
+image::sync-in-six-steps.svg[The six steps of a sync: read the model, the diagram and the last state; find what changed on each side; update the shapes for model changes and the model for diagram changes, the model wins if both changed the same thing; write the model, the diagram and the new state,width=700]
+
 == What happens when I change something
 
 [cols="3,3,4"]

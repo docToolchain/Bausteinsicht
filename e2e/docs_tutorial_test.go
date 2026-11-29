@@ -89,7 +89,7 @@ func TestTutorial01Flow(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		args := strings.Fields(strings.TrimPrefix(s.command, "bausteinsicht "))
+		args := splitShellWords(strings.TrimPrefix(s.command, "bausteinsicht "))
 		out, code := runCLIAllowFail(t, bin, dir, args...)
 		if code != 0 {
 			t.Errorf("%q exited with %d:\n%s", s.command, code, out)
@@ -207,4 +207,30 @@ func TestWorkflowDiagrams(t *testing.T) {
 			}
 		}
 	}
+}
+
+// splitShellWords splits a command line into words like a shell does for the
+// simple case of the tutorials: spaces separate, double quotes group.
+func splitShellWords(line string) []string {
+	var words []string
+	var cur strings.Builder
+	inQuote, have := false, false
+	for _, r := range line {
+		switch {
+		case r == '"':
+			inQuote, have = !inQuote, true
+		case r == ' ' && !inQuote:
+			if have || cur.Len() > 0 {
+				words = append(words, cur.String())
+				cur.Reset()
+				have = false
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if have || cur.Len() > 0 {
+		words = append(words, cur.String())
+	}
+	return words
 }
