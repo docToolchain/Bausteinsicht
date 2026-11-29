@@ -206,7 +206,7 @@
         "group-analysis": {
           "kind": "container",
           "title": "Analysis and Governance",
-          "description": "Dependency graph, health score, stale elements, constraints, search and metric overlays: read-only"
+          "description": "Dependency graph, health score, stale elements, constraints, search and metric overlays"
         },
         "group-core": {
           "kind": "container",

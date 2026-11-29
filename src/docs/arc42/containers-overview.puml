@@ -7,10 +7,10 @@ Person(developer, "Developer", "Developer using the Bausteinsicht CLI to manage 
 System_Ext(drawio_app, "draw.io App", "draw.io desktop or web application for visual diagram editing")
 System_Ext(ide, "IDE", "IDE with JSON Schema support for JSONC editing with autocompletion")
 System_Boundary(bausteinsicht, "Bausteinsicht") {
-  Container(bausteinsicht_group_analysis, "Analysis and Governance", "Dependency graph, health score, stale elements, constraints, search and metric overlays: read-only")
-  Container(bausteinsicht_group_core, "Core", "CLI (the commands the developer runs), model, sync engine, draw.io handling, watcher, template: the loop that keeps model and diagram together")
-  Container(bausteinsicht_group_evolution, "Evolution and Tooling", "Changelog, diff, snapshots, workspaces, JSON Schema and auto-layout")
-  Container(bausteinsicht_group_io, "Import and Export", "Images, text diagrams, tables, DSL import and export, and the language server")
+  Container(bausteinsicht_group_analysis, "Analysis and Governance", "", "Dependency graph, health score, stale elements, constraints, search and metric overlays")
+  Container(bausteinsicht_group_core, "Core", "", "CLI (the commands the developer runs), model, sync engine, draw.io handling, watcher, template: the loop that keeps model and diagram together")
+  Container(bausteinsicht_group_evolution, "Evolution and Tooling", "", "Changelog, diff, snapshots, workspaces, JSON Schema and auto-layout")
+  Container(bausteinsicht_group_io, "Import and Export", "", "Images, text diagrams, tables, DSL import and export, and the language server")
 }
 
 Rel(drawio_app, bausteinsicht_group_core, "reads, writes")

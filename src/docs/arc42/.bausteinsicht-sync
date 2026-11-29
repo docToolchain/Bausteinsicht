@@ -1,9 +1,9 @@
 {
-  "checksum": "sha256:9ed84d8f6629e0872727de6d7fc5d14221ad582ef0fa25871b670e9d049924ee",
-  "timestamp": "2026-11-29T14:43:40Z",
+  "checksum": "sha256:9e04402dfece10a46ab0ec211165bf756b9e7ccd54d2d17adc75f107a1bc9735",
+  "timestamp": "2026-11-29T15:18:49Z",
   "model_file": "architecture.jsonc",
-  "model_hash": "sha256:e51679e99674327eeb927c94a6d5b22692debb9094627d4078506d085a7f92d2",
-  "drawio_hash": "sha256:d91b9e386f54db93447275ff645958503b5bbb2ac873afafce7b5f9299b3f9c6",
+  "model_hash": "sha256:7279b7f1879b3b022dc0293dc3c45ea14c56f5f23d223771d2f8d28ee240dd40",
+  "drawio_hash": "sha256:73897b46e3eddbd923bc956d542fa332cc44a6ae8068aa7568dd26e8d57b7538",
   "elements": {
     "architect": {
       "title": "Software Architect",
@@ -161,7 +161,7 @@
     },
     "bausteinsicht.group-analysis": {
       "title": "Analysis and Governance",
-      "description": "Dependency graph, health score, stale elements, constraints, search and metric overlays: read-only",
+      "description": "Dependency graph, health score, stale elements, constraints, search and metric overlays",
       "kind": "container"
     },
     "bausteinsicht.group-core": {

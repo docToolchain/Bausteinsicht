@@ -5,7 +5,7 @@
 | Analysis and Governance
 | container
 | 
-| Dependency graph, health score, stale elements, constraints, search and metric overlays: read-only
+| Dependency graph, health score, stale elements, constraints, search and metric overlays
 
 | Core
 | container
