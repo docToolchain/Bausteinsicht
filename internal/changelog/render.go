@@ -58,32 +58,32 @@ func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 	writeChangelogSection(&sb, syn.h3, "Added (%d elements)", cl.Elements.CountAdded(), func() {
 		for _, change := range cl.Elements.Added {
 			if change.ToBe != nil {
-				sb.WriteString(fmt.Sprintf(syn.addedElement, change.ID, change.ToBe.Kind, change.ToBe.Title, syn.decorateDescription(change.ToBe.Description)))
+				fmt.Fprintf(&sb, syn.addedElement, change.ID, change.ToBe.Kind, change.ToBe.Title, syn.decorateDescription(change.ToBe.Description))
 			}
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "Removed (%d elements)", cl.Elements.CountRemoved(), func() {
 		for _, change := range cl.Elements.Removed {
 			if change.AsIs != nil {
-				sb.WriteString(fmt.Sprintf(syn.removedElement, change.ID, change.AsIs.Kind, change.AsIs.Title, syn.decorateDescription(change.AsIs.Description)))
+				fmt.Fprintf(&sb, syn.removedElement, change.ID, change.AsIs.Kind, change.AsIs.Title, syn.decorateDescription(change.AsIs.Description))
 			}
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "Changed (%d elements)", cl.Elements.CountChanged(), func() {
 		for _, change := range cl.Elements.Changed {
 			if change.AsIs != nil && change.ToBe != nil {
-				sb.WriteString(fmt.Sprintf(syn.changedElement, change.ID, renderElementChanges(*change.AsIs, *change.ToBe)))
+				fmt.Fprintf(&sb, syn.changedElement, change.ID, renderElementChanges(*change.AsIs, *change.ToBe))
 			}
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "New Relationships (%d)", cl.Relationships.CountAddedRelationships(), func() {
 		for _, change := range cl.Relationships.Added {
-			sb.WriteString(fmt.Sprintf(syn.addedRelationship, change.From, change.To, relationshipLabelSuffix(change.ToBe)))
+			fmt.Fprintf(&sb, syn.addedRelationship, change.From, change.To, relationshipLabelSuffix(change.ToBe))
 		}
 	})
 	writeChangelogSection(&sb, syn.h3, "Removed Relationships (%d)", cl.Relationships.CountRemovedRelationships(), func() {
 		for _, change := range cl.Relationships.Removed {
-			sb.WriteString(fmt.Sprintf(syn.removedRelationship, change.From, change.To, relationshipLabelSuffix(change.AsIs)))
+			fmt.Fprintf(&sb, syn.removedRelationship, change.From, change.To, relationshipLabelSuffix(change.AsIs))
 		}
 	})
 
