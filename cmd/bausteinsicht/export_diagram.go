@@ -192,6 +192,12 @@ func runExportDiagram(cmd *cobra.Command, _ []string) error {
 		return handleNewFormats(cmd, m, views, diagramFormat, outputFormat, outputDir)
 	}
 
+	return exportViewsAsText(cmd, m, views, diagramFormat, outputFormat, outputDir)
+}
+
+// exportViewsAsText exports the views as PlantUML or Mermaid text: to stdout or
+// into files, or as JSON with --format json.
+func exportViewsAsText(cmd *cobra.Command, m *model.BausteinsichtModel, views map[string]model.View, diagramFormat, outputFormat, outputDir string) error {
 	var f diagram.Format
 	var ext string
 	switch diagramFormat {
@@ -205,27 +211,23 @@ func runExportDiagram(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("unknown diagram format %q: valid values are \"plantuml\", \"mermaid\", \"dot\", \"d2\", \"html\", or \"structurizr\"", diagramFormat), 2)
 	}
 
-	// When --format json, output structured JSON. (#241, #631)
-	// With --output: write files and report absolute "path"; without: report "source".
-	if outputFormat == "json" {
-		keys := sortedKeys(views)
-		items := make([]exportItem, 0, len(keys))
-		for _, key := range keys {
-			result, fmtErr := diagram.FormatView(m, key, f)
-			if fmtErr != nil {
-				return exitWithCode(fmtErr, 1)
-			}
-			items = append(items, exportItem{viewKey: key, filename: export.SafeViewKey(key) + "." + ext, content: result})
-		}
-		return emitExportItems(cmd, diagramFormat, outputDir, items)
-	}
-
-	for _, key := range sortedKeys(views) {
+	keys := sortedKeys(views)
+	items := make([]exportItem, 0, len(keys))
+	for _, key := range keys {
 		result, fmtErr := diagram.FormatView(m, key, f)
 		if fmtErr != nil {
 			return exitWithCode(fmtErr, 1)
 		}
-		if err := printOrWriteExport(cmd, outputDir, export.SafeViewKey(key)+"."+ext, result); err != nil {
+		items = append(items, exportItem{viewKey: key, filename: export.SafeViewKey(key) + "." + ext, content: result})
+	}
+
+	// When --format json, output structured JSON. (#241, #631)
+	// With --output: write files and report absolute "path"; without: report "source".
+	if outputFormat == "json" {
+		return emitExportItems(cmd, diagramFormat, outputDir, items)
+	}
+	for _, item := range items {
+		if err := printOrWriteExport(cmd, outputDir, item.filename, item.content); err != nil {
 			return err
 		}
 	}

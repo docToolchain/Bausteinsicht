@@ -55,37 +55,11 @@ func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 	sb.WriteString(syn.title)
 	fmt.Fprintf(&sb, "%s%s\n\n", syn.h2, changelogDateRange(cl))
 
-	writeChangelogSection(&sb, syn.h3, "Added (%d elements)", cl.Elements.CountAdded(), func() {
-		for _, change := range cl.Elements.Added {
-			if change.ToBe != nil {
-				fmt.Fprintf(&sb, syn.addedElement, change.ID, change.ToBe.Kind, change.ToBe.Title, syn.decorateDescription(change.ToBe.Description))
-			}
-		}
-	})
-	writeChangelogSection(&sb, syn.h3, "Removed (%d elements)", cl.Elements.CountRemoved(), func() {
-		for _, change := range cl.Elements.Removed {
-			if change.AsIs != nil {
-				fmt.Fprintf(&sb, syn.removedElement, change.ID, change.AsIs.Kind, change.AsIs.Title, syn.decorateDescription(change.AsIs.Description))
-			}
-		}
-	})
-	writeChangelogSection(&sb, syn.h3, "Changed (%d elements)", cl.Elements.CountChanged(), func() {
-		for _, change := range cl.Elements.Changed {
-			if change.AsIs != nil && change.ToBe != nil {
-				fmt.Fprintf(&sb, syn.changedElement, change.ID, renderElementChanges(*change.AsIs, *change.ToBe))
-			}
-		}
-	})
-	writeChangelogSection(&sb, syn.h3, "New Relationships (%d)", cl.Relationships.CountAddedRelationships(), func() {
-		for _, change := range cl.Relationships.Added {
-			fmt.Fprintf(&sb, syn.addedRelationship, change.From, change.To, relationshipLabelSuffix(change.ToBe))
-		}
-	})
-	writeChangelogSection(&sb, syn.h3, "Removed Relationships (%d)", cl.Relationships.CountRemovedRelationships(), func() {
-		for _, change := range cl.Relationships.Removed {
-			fmt.Fprintf(&sb, syn.removedRelationship, change.From, change.To, relationshipLabelSuffix(change.AsIs))
-		}
-	})
+	sb.WriteString(syn.section("Added (%d elements)", cl.Elements.CountAdded(), syn.addedElementLines(cl)))
+	sb.WriteString(syn.section("Removed (%d elements)", cl.Elements.CountRemoved(), syn.removedElementLines(cl)))
+	sb.WriteString(syn.section("Changed (%d elements)", cl.Elements.CountChanged(), syn.changedElementLines(cl)))
+	sb.WriteString(syn.section("New Relationships (%d)", cl.Relationships.CountAddedRelationships(), syn.addedRelationshipLines(cl)))
+	sb.WriteString(syn.section("Removed Relationships (%d)", cl.Relationships.CountRemovedRelationships(), syn.removedRelationshipLines(cl)))
 
 	if cl.Elements.CountAdded() == 0 && cl.Elements.CountRemoved() == 0 &&
 		cl.Elements.CountChanged() == 0 && cl.Relationships.CountAddedRelationships() == 0 &&
@@ -95,15 +69,59 @@ func renderChangelog(cl *Changelog, syn changelogSyntax) string {
 	return sb.String()
 }
 
-// writeChangelogSection writes the heading of a section and, through entries,
-// its lines, if the section has any entries (n > 0).
-func writeChangelogSection(sb *strings.Builder, h3, title string, n int, entries func()) {
+// section is the heading of a section with its lines and a blank line, or ""
+// if the section has no entries (n == 0).
+func (syn changelogSyntax) section(title string, n int, lines string) string {
 	if n == 0 {
-		return
+		return ""
 	}
-	fmt.Fprintf(sb, "%s"+title+"\n", h3, n)
-	entries()
-	sb.WriteString("\n")
+	return fmt.Sprintf("%s"+title+"\n", syn.h3, n) + lines + "\n"
+}
+
+func (syn changelogSyntax) addedElementLines(cl *Changelog) string {
+	var sb strings.Builder
+	for _, change := range cl.Elements.Added {
+		if change.ToBe != nil {
+			fmt.Fprintf(&sb, syn.addedElement, change.ID, change.ToBe.Kind, change.ToBe.Title, syn.decorateDescription(change.ToBe.Description))
+		}
+	}
+	return sb.String()
+}
+
+func (syn changelogSyntax) removedElementLines(cl *Changelog) string {
+	var sb strings.Builder
+	for _, change := range cl.Elements.Removed {
+		if change.AsIs != nil {
+			fmt.Fprintf(&sb, syn.removedElement, change.ID, change.AsIs.Kind, change.AsIs.Title, syn.decorateDescription(change.AsIs.Description))
+		}
+	}
+	return sb.String()
+}
+
+func (syn changelogSyntax) changedElementLines(cl *Changelog) string {
+	var sb strings.Builder
+	for _, change := range cl.Elements.Changed {
+		if change.AsIs != nil && change.ToBe != nil {
+			fmt.Fprintf(&sb, syn.changedElement, change.ID, renderElementChanges(*change.AsIs, *change.ToBe))
+		}
+	}
+	return sb.String()
+}
+
+func (syn changelogSyntax) addedRelationshipLines(cl *Changelog) string {
+	var sb strings.Builder
+	for _, change := range cl.Relationships.Added {
+		fmt.Fprintf(&sb, syn.addedRelationship, change.From, change.To, relationshipLabelSuffix(change.ToBe))
+	}
+	return sb.String()
+}
+
+func (syn changelogSyntax) removedRelationshipLines(cl *Changelog) string {
+	var sb strings.Builder
+	for _, change := range cl.Relationships.Removed {
+		fmt.Fprintf(&sb, syn.removedRelationship, change.From, change.To, relationshipLabelSuffix(change.AsIs))
+	}
+	return sb.String()
 }
 
 // relationshipLabelSuffix is the label of a relationship in parentheses, with a
