@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -242,14 +243,14 @@ func TestRunMerge(t *testing.T) {
 		}
 		paths[n] = p
 	}
-	if err := runMerge(paths["linux"], paths["windows"], paths["macos"]); err != nil {
+	if err := runMerge(io.Discard, paths["linux"], paths["windows"], paths["macos"]); err != nil {
 		t.Errorf("merge of three reports: %v", err)
 	}
-	if err := runMerge("", "", ""); err == nil {
+	if err := runMerge(io.Discard, "", "", ""); err == nil {
 		t.Error("no reports must be an error")
 	}
 	for _, args := range [][3]string{{"x", "", ""}, {"", "x", ""}, {"", "", "x"}} {
-		if err := runMerge(args[0], args[1], args[2]); err == nil {
+		if err := runMerge(io.Discard, args[0], args[1], args[2]); err == nil {
 			t.Errorf("missing report %v must be an error", args)
 		}
 	}

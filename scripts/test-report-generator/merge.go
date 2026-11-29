@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -16,7 +17,7 @@ type OSReport struct {
 }
 
 // runMerge loads multiple OS reports and renders a merged HTML with tabs
-func runMerge(linuxPath, windowsPath, macosPath string) error {
+func runMerge(out io.Writer, linuxPath, windowsPath, macosPath string) error {
 	var reports []OSReport
 
 	// Load Linux report
@@ -65,9 +66,8 @@ func runMerge(linuxPath, windowsPath, macosPath string) error {
 		return fmt.Errorf("no reports loaded")
 	}
 
-	html := renderMergedHTML(reports)
-	fmt.Print(html)
-	return nil
+	_, err := fmt.Fprint(out, renderMergedHTML(reports))
+	return err
 }
 
 // loadReportFromJSON loads a Report from a JSON file
