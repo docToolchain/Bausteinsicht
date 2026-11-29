@@ -85,6 +85,7 @@ type relScanContext struct {
 	cs          *ChangeSet
 	modelRels   map[string]RelationshipState
 	drawioRels  map[string]RelationshipState
+	lastRels    map[string]RelationshipState
 	visibleRels map[string]bool
 }
 
@@ -921,7 +922,7 @@ func detectRelationshipChangeForKey(
 		presence[RelationshipState]{value: lr, found: inLast},
 	)
 	detectDrawioRelationshipChange(
-		relScanContext{cs: cs, modelRels: modelRels, drawioRels: drawioRels, visibleRels: visibleRels},
+		relScanContext{cs: cs, modelRels: modelRels, drawioRels: drawioRels, lastRels: lastRels, visibleRels: visibleRels},
 		k, from, to, index,
 		presence[RelationshipState]{value: dr, found: inDrawio},
 		presence[RelationshipState]{value: lr, found: inLast},
@@ -957,7 +958,7 @@ func detectDrawioRelationshipChange(ctx relScanContext, k string, from, to strin
 	lr, inLast := last.value, last.found
 	switch {
 	case inDrawio && !inLast:
-		appendAddedDrawioRelationship(ctx.cs, from, to, index, dr, ctx.modelRels)
+		appendAddedDrawioRelationship(ctx, from, to, index, dr)
 	case !inDrawio && inLast:
 		appendDeletedDrawioRelationship(ctx.cs, k, from, to, index, ctx.drawioRels, ctx.visibleRels)
 	case inDrawio && inLast && dr.Label != lr.Label:
@@ -971,9 +972,13 @@ func detectDrawioRelationshipChange(ctx relScanContext, k string, from, to strin
 // appendAddedDrawioRelationship appends an Added DrawioRelationshipChange
 // unless the connector is a lifted view of an existing model relationship
 // (e.g. A→B.child becomes A→B via view endpoint lifting) — those must not
-// be treated as new relationships.
-func appendAddedDrawioRelationship(cs *ChangeSet, from, to string, index int, dr RelationshipState, modelRels map[string]RelationshipState) {
-	if isLiftedRelationship(from, to, modelRels) {
+// be treated as new relationships. The same holds for the lifted connector of a
+// relationship that was removed from the model since the last sync: it carries
+// the index of that relationship, the model wins, and the forward pass removes
+// the connector (#760).
+func appendAddedDrawioRelationship(ctx relScanContext, from, to string, index int, dr RelationshipState) {
+	cs := ctx.cs
+	if isLiftedRelationship(from, to, ctx.modelRels) || liftsRemovedRelationship(ctx, from, to, index) {
 		return
 	}
 	// Collect page IDs where this relationship exists.
@@ -984,6 +989,21 @@ func appendAddedDrawioRelationship(cs *ChangeSet, from, to string, index int, dr
 	cs.DrawioRelationshipChanges = append(cs.DrawioRelationshipChanges, RelationshipChange{
 		From: from, To: to, Index: index, Type: Added, NewValue: dr.Label, PageID: pageID,
 	})
+}
+
+// liftsRemovedRelationship reports whether the connector from→to with the given
+// index is the lifted view of a relationship that the last sync knew under this
+// index and that is gone from the model.
+func liftsRemovedRelationship(ctx relScanContext, from, to string, index int) bool {
+	for k, lr := range ctx.lastRels {
+		if _, inModel := ctx.modelRels[k]; inModel || lr.Index != index {
+			continue
+		}
+		if isLiftedRelationship(from, to, map[string]RelationshipState{k: lr}) {
+			return true
+		}
+	}
+	return false
 }
 
 // appendDeletedDrawioRelationship appends a Deleted DrawioRelationshipChange

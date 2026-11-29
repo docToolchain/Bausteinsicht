@@ -47,14 +47,13 @@ func TestEditCommandsKeepTheCommentsOfTheInitModel(t *testing.T) {
 
 	runCLI(t, bin, dir, "rename", "--id", "backoffice-user", "--to", "staff")
 	// The sync after the rename must be a no-op: the rename keeps the draw.io
-	// cells (#686). The relationship is removed afterwards and no sync follows:
-	// syncing right after removing a relationship that is not the last one adds it
-	// back to the model once, which this test is not about.
+	// cells (#686).
 	runCLI(t, bin, dir, "sync")
 	if out := runCLI(t, bin, dir, "sync"); !strings.Contains(out, "Already in sync") {
 		t.Errorf("sync after the edits is not a no-op:\n%s", out)
 	}
 	runCLI(t, bin, dir, "remove", "relationship", "--from", "staff", "--to", "onlineshop.api")
+	runCLI(t, bin, dir, "sync") // the removed relationship stays removed (#760)
 	runCLI(t, bin, dir, "validate")
 	if after := commentCount(t, model); after < before-2 { // the comment above a removed relationship goes with it
 		t.Errorf("rename and remove: %d comment lines before, %d after", before, after)
