@@ -41,33 +41,32 @@
     }
   },
   "model": {
+    "architect": {
+      "kind": "actor",
+      "title": "Software Architect",
+      "description": "Edits the JSONC model or draw.io diagrams directly and runs bausteinsicht CLI commands (sync, init, watch, stale, ...). Deliberately not included in the \"context\" view's structural diagram (see that chapter's NOTE) — modeled here so dynamicViews (chapter 6 runtime scenarios) can reference it as a real participant."
+    },
     "bausteinsicht": {
       "kind": "system",
       "title": "Bausteinsicht",
       "description": "Architecture-as-code tool with draw.io as visual frontend and bidirectional synchronization",
       "children": {
+        "changelog": {
+          "kind": "container",
+          "title": "Changelog",
+          "description": "Architecture changelog generation between two git refs",
+          "technology": "Go"
+        },
         "cli": {
           "kind": "container",
           "title": "CLI",
           "description": "Command-line interface providing validate, sync, export, and watch commands",
           "technology": "Go / Cobra",
           "children": {
-            "core": {
-              "kind": "component",
-              "title": "Core",
-              "description": "Root command wiring, init, sync, validate, watch, and template resolution",
-              "technology": "Go"
-            },
             "add": {
               "kind": "component",
               "title": "Add",
               "description": "Add element/relationship/view/specification/pattern subcommands",
-              "technology": "Go"
-            },
-            "export_cmds": {
-              "kind": "component",
-              "title": "Export Commands",
-              "description": "export, export-diagram, export-table, and export-sequence subcommands",
               "technology": "Go"
             },
             "analysis": {
@@ -76,16 +75,22 @@
               "description": "find, show, status, stale, health, graph, and lint subcommands",
               "technology": "Go"
             },
+            "core": {
+              "kind": "component",
+              "title": "Core",
+              "description": "Root command wiring, init, sync, validate, watch, and template resolution",
+              "technology": "Go"
+            },
             "evolution": {
               "kind": "component",
               "title": "Evolution",
               "description": "snapshot (save/list/diff/restore/delete), diff, and changelog subcommands",
               "technology": "Go"
             },
-            "tooling": {
+            "export_cmds": {
               "kind": "component",
-              "title": "Tooling",
-              "description": "import, generate-template, layout, schema, and workspace subcommands",
+              "title": "Export Commands",
+              "description": "export, export-diagram, export-table, and export-sequence subcommands",
               "technology": "Go"
             },
             "interactive": {
@@ -93,8 +98,46 @@
               "title": "Interactive",
               "description": "repl, overlay, and adr subcommands",
               "technology": "Go"
+            },
+            "tooling": {
+              "kind": "component",
+              "title": "Tooling",
+              "description": "import, generate-template, layout, schema, and workspace subcommands",
+              "technology": "Go"
             }
           }
+        },
+        "constraints": {
+          "kind": "container",
+          "title": "Constraints",
+          "description": "Validation constraints for model linting and consistency checking",
+          "technology": "Go"
+        },
+        "diagram": {
+          "kind": "container",
+          "title": "Diagram",
+          "description": "Text-based diagram export to Mermaid C4 and PlantUML formats with markdown wrapping",
+          "technology": "Go",
+          "children": {
+            "markdown": {
+              "kind": "component",
+              "title": "Markdown",
+              "description": "Markdown document wrapper for multiple diagram pages",
+              "technology": "Go"
+            },
+            "mermaid_c4": {
+              "kind": "component",
+              "title": "Mermaid C4",
+              "description": "Mermaid C4 diagram generation with C4 level detection",
+              "technology": "Go"
+            }
+          }
+        },
+        "diff": {
+          "kind": "container",
+          "title": "Diff",
+          "description": "As-is vs. to-be architecture comparison",
+          "technology": "Go"
         },
         "drawio": {
           "kind": "container",
@@ -134,31 +177,11 @@
             }
           }
         },
-        "constraints": {
+        "export": {
           "kind": "container",
-          "title": "Constraints",
-          "description": "Validation constraints for model linting and consistency checking",
+          "title": "Export",
+          "description": "Export diagrams to PNG, SVG, and other visual formats via draw.io CLI",
           "technology": "Go"
-        },
-        "diagram": {
-          "kind": "container",
-          "title": "Diagram",
-          "description": "Text-based diagram export to Mermaid C4 and PlantUML formats with markdown wrapping",
-          "technology": "Go",
-          "children": {
-            "mermaid_c4": {
-              "kind": "component",
-              "title": "Mermaid C4",
-              "description": "Mermaid C4 diagram generation with C4 level detection",
-              "technology": "Go"
-            },
-            "markdown": {
-              "kind": "component",
-              "title": "Markdown",
-              "description": "Markdown document wrapper for multiple diagram pages",
-              "technology": "Go"
-            }
-          }
         },
         "exporter": {
           "kind": "container",
@@ -174,10 +197,36 @@
             }
           }
         },
-        "export": {
+        "graph": {
           "kind": "container",
-          "title": "Export",
-          "description": "Export diagrams to PNG, SVG, and other visual formats via draw.io CLI",
+          "title": "Graph",
+          "description": "Relationship graph analysis — cycle detection and dependency depth",
+          "technology": "Go"
+        },
+        "group-analysis": {
+          "kind": "container",
+          "title": "Analysis and Governance",
+          "description": "Dependency graph, health score, stale elements, constraints, search and metric overlays"
+        },
+        "group-core": {
+          "kind": "container",
+          "title": "Core",
+          "description": "CLI (the commands the developer runs), model, sync engine, draw.io handling, watcher, template: the loop that keeps model and diagram together"
+        },
+        "group-evolution": {
+          "kind": "container",
+          "title": "Evolution and Tooling",
+          "description": "Changelog, diff, snapshots, workspaces, JSON Schema and auto-layout"
+        },
+        "group-io": {
+          "kind": "container",
+          "title": "Import and Export",
+          "description": "Images, text diagrams, tables, DSL import and export, and the language server"
+        },
+        "health": {
+          "kind": "container",
+          "title": "Health",
+          "description": "Architecture health scoring — completeness, conformance, and complexity",
           "technology": "Go"
         },
         "importer": {
@@ -186,16 +235,16 @@
           "description": "Import architecture from Structurizr DSL, LikeC4, and XMI/Enterprise Architect formats",
           "technology": "Go",
           "children": {
-            "structurizr": {
-              "kind": "component",
-              "title": "Structurizr",
-              "description": "Structurizr DSL parsing and model conversion",
-              "technology": "Go"
-            },
             "likec4": {
               "kind": "component",
               "title": "LikeC4",
               "description": "LikeC4 DSL parsing and model conversion",
+              "technology": "Go"
+            },
+            "structurizr": {
+              "kind": "component",
+              "title": "Structurizr",
+              "description": "Structurizr DSL parsing and model conversion",
               "technology": "Go"
             },
             "xmi": {
@@ -206,42 +255,16 @@
             }
           }
         },
+        "layout": {
+          "kind": "container",
+          "title": "Layout",
+          "description": "Auto-layout algorithms for positioning elements in draw.io diagrams",
+          "technology": "Go"
+        },
         "lsp": {
           "kind": "container",
           "title": "Language Server",
           "description": "Language Server Protocol implementation for VS Code and other editors",
-          "technology": "Go"
-        },
-        "search": {
-          "kind": "container",
-          "title": "Search",
-          "description": "Case-insensitive substring search over elements, relationships and views, with a type filter",
-          "technology": "Go",
-          "children": {
-            "engine": {
-              "kind": "component",
-              "title": "Search Engine",
-              "description": "Run(): tokenises the query, matches elements, relationships and views (AND), ranks by score",
-              "technology": "Go"
-            },
-            "scorer": {
-              "kind": "component",
-              "title": "Scorer",
-              "description": "Field-weighted relevance scoring per object type (ID, title, description, technology, kind, tags, endpoints)",
-              "technology": "Go"
-            },
-            "results": {
-              "kind": "component",
-              "title": "Result Types",
-              "description": "Response and Result DTOs that the find command serialises as JSON, plus the Options that configure search.Run",
-              "technology": "Go"
-            }
-          }
-        },
-        "table": {
-          "kind": "container",
-          "title": "Table",
-          "description": "Export architecture to CSV and Markdown table formats",
           "technology": "Go"
         },
         "model": {
@@ -281,6 +304,56 @@
               "technology": "Go"
             }
           }
+        },
+        "overlay": {
+          "kind": "container",
+          "title": "Overlay",
+          "description": "Metric heatmap overlay application and removal on draw.io diagrams",
+          "technology": "Go"
+        },
+        "schema": {
+          "kind": "container",
+          "title": "Schema",
+          "description": "JSON Schema generation from Go model types for IDE autocompletion",
+          "technology": "Go"
+        },
+        "search": {
+          "kind": "container",
+          "title": "Search",
+          "description": "Case-insensitive substring search over elements, relationships and views, with a type filter",
+          "technology": "Go",
+          "children": {
+            "engine": {
+              "kind": "component",
+              "title": "Search Engine",
+              "description": "Run(): tokenises the query, matches elements, relationships and views (AND), ranks by score",
+              "technology": "Go"
+            },
+            "results": {
+              "kind": "component",
+              "title": "Result Types",
+              "description": "Response and Result DTOs that the find command serialises as JSON, plus the Options that configure search.Run",
+              "technology": "Go"
+            },
+            "scorer": {
+              "kind": "component",
+              "title": "Scorer",
+              "description": "Field-weighted relevance scoring per object type (ID, title, description, technology, kind, tags, endpoints)",
+              "technology": "Go"
+            }
+          }
+        },
+        "snapshot": {
+          "kind": "container",
+          "title": "Snapshot",
+          "description": "Versioned architecture snapshot storage and restore",
+          "technology": "Go"
+        },
+        "stale": {
+          "kind": "container",
+          "title": "Stale",
+          "description": "Detects unused or forgotten architecture elements via git history and ADR/status metadata",
+          "technology": "Go"
         },
         "sync": {
           "kind": "container",
@@ -326,71 +399,10 @@
             }
           }
         },
-        "watcher": {
+        "table": {
           "kind": "container",
-          "title": "Watcher",
-          "description": "File system monitoring for automatic sync on model or diagram changes",
-          "technology": "Go / fsnotify"
-        },
-
-        // internal/benchmarks, internal/chaos, and internal/e2eplan are
-        // deliberately NOT modeled here: they are test/tooling packages
-        // (performance benchmarks, chaos testing, and the e2e-test-plan
-        // report generator's own registry), not part of the product's own
-        // architecture — see the "container" spec definition above ("A Go
-        // package group within the system"). See #524.
-        "changelog": {
-          "kind": "container",
-          "title": "Changelog",
-          "description": "Architecture changelog generation between two git refs",
-          "technology": "Go"
-        },
-        "diff": {
-          "kind": "container",
-          "title": "Diff",
-          "description": "As-is vs. to-be architecture comparison",
-          "technology": "Go"
-        },
-        "graph": {
-          "kind": "container",
-          "title": "Graph",
-          "description": "Relationship graph analysis — cycle detection and dependency depth",
-          "technology": "Go"
-        },
-        "health": {
-          "kind": "container",
-          "title": "Health",
-          "description": "Architecture health scoring — completeness, conformance, and complexity",
-          "technology": "Go"
-        },
-        "layout": {
-          "kind": "container",
-          "title": "Layout",
-          "description": "Auto-layout algorithms for positioning elements in draw.io diagrams",
-          "technology": "Go"
-        },
-        "overlay": {
-          "kind": "container",
-          "title": "Overlay",
-          "description": "Metric heatmap overlay application and removal on draw.io diagrams",
-          "technology": "Go"
-        },
-        "schema": {
-          "kind": "container",
-          "title": "Schema",
-          "description": "JSON Schema generation from Go model types for IDE autocompletion",
-          "technology": "Go"
-        },
-        "snapshot": {
-          "kind": "container",
-          "title": "Snapshot",
-          "description": "Versioned architecture snapshot storage and restore",
-          "technology": "Go"
-        },
-        "stale": {
-          "kind": "container",
-          "title": "Stale",
-          "description": "Detects unused or forgotten architecture elements via git history and ADR/status metadata",
+          "title": "Table",
+          "description": "Export architecture to CSV and Markdown table formats",
           "technology": "Go"
         },
         "template": {
@@ -398,6 +410,12 @@
           "title": "Template",
           "description": "draw.io template generation from element specification (shapes, layout)",
           "technology": "Go"
+        },
+        "watcher": {
+          "kind": "container",
+          "title": "Watcher",
+          "description": "File system monitoring for automatic sync on model or diagram changes",
+          "technology": "Go / fsnotify"
         },
         "workspace": {
           "kind": "container",
@@ -417,28 +435,53 @@
       "title": "draw.io App",
       "description": "draw.io desktop or web application for visual diagram editing"
     },
+    "git": {
+      "kind": "external_system",
+      "title": "Git",
+      "description": "Version control read via `git log` by stale detection and changelog generation; optional (both degrade gracefully outside a git repository). Same context-view exclusion rationale as \"architect\"."
+    },
     "ide": {
       "kind": "external_system",
       "title": "IDE",
       "description": "IDE with JSON Schema support for JSONC editing with autocompletion"
     },
-    "architect": {
-      "kind": "actor",
-      "title": "Software Architect",
-      "description": "Edits the JSONC model or draw.io diagrams directly and runs bausteinsicht CLI commands (sync, init, watch, stale, ...). Deliberately not included in the \"context\" view's structural diagram (see that chapter's NOTE) — modeled here so dynamicViews (chapter 6 runtime scenarios) can reference it as a real participant."
-    },
     "llm_agent": {
       "kind": "actor",
       "title": "LLM Agent",
       "description": "Uses bausteinsicht CLI commands (add, sync, ...) programmatically, typically with --format json output. Same context-view exclusion rationale as \"architect\"."
-    },
-    "git": {
-      "kind": "external_system",
-      "title": "Git",
-      "description": "Version control read via `git log` by stale detection and changelog generation; optional (both degrade gracefully outside a git repository). Same context-view exclusion rationale as \"architect\"."
     }
   },
   "relationships": [
+    {
+      "from": "drawio_app",
+      "to": "bausteinsicht.group-core",
+      "label": "reads, writes",
+      "kind": "uses"
+    },
+    {
+      "from": "ide",
+      "to": "bausteinsicht.group-core",
+      "label": "validates",
+      "kind": "uses"
+    },
+    {
+      "from": "bausteinsicht.group-core",
+      "to": "bausteinsicht.group-io",
+      "label": "model and sync used by",
+      "kind": "uses"
+    },
+    {
+      "from": "bausteinsicht.group-core",
+      "to": "bausteinsicht.group-analysis",
+      "label": "model used by",
+      "kind": "uses"
+    },
+    {
+      "from": "bausteinsicht.group-core",
+      "to": "bausteinsicht.group-evolution",
+      "label": "model and layout used by",
+      "kind": "uses"
+    },
     {
       "from": "developer",
       "to": "bausteinsicht.cli",
@@ -909,6 +952,17 @@
     }
   ],
   "views": {
+    "cli-components": {
+      "title": "CLI Package Components",
+      "scope": "bausteinsicht.cli",
+      "include": [
+        "bausteinsicht.cli.*",
+        "bausteinsicht.model",
+        "bausteinsicht.sync",
+        "bausteinsicht.watcher"
+      ],
+      "description": "CLI subcommand clusters, grouped by concern rather than one component per file"
+    },
     "containers": {
       "title": "Container View",
       "scope": "bausteinsicht",
@@ -918,38 +972,16 @@
         "ide",
         "bausteinsicht.*"
       ],
+      "exclude": [
+        "bausteinsicht.group-core",
+        "bausteinsicht.group-io",
+        "bausteinsicht.group-analysis",
+        "bausteinsicht.group-evolution"
+      ],
       "description": "Internal containers of Bausteinsicht with external actor interactions"
     },
-    "containers-sync": {
-      "title": "Sync Core Containers",
-      "scope": "bausteinsicht",
-      "include": [
-        "bausteinsicht.cli",
-        "bausteinsicht.model",
-        "bausteinsicht.sync",
-        "bausteinsicht.drawio",
-        "bausteinsicht.watcher",
-        "bausteinsicht.template"
-      ],
-      "description": "The bidirectional sync loop: CLI, model, drawio, sync engine, watcher, and template resolution"
-    },
-    "containers-io": {
-      "title": "Export & Import Containers",
-      "scope": "bausteinsicht",
-      "include": [
-        "bausteinsicht.cli",
-        "bausteinsicht.model",
-        "bausteinsicht.export",
-        "bausteinsicht.exporter",
-        "bausteinsicht.importer",
-        "bausteinsicht.diagram",
-        "bausteinsicht.table",
-        "bausteinsicht.lsp"
-      ],
-      "description": "Containers reading and writing external formats: images, DSLs, text diagrams, tables, and the language server"
-    },
     "containers-analysis": {
-      "title": "Analysis & Governance Containers",
+      "title": "Analysis \u0026 Governance Containers",
       "scope": "bausteinsicht",
       "include": [
         "bausteinsicht.cli",
@@ -964,7 +996,7 @@
       "description": "Read-only architecture-quality containers: dependency graph analysis, health scoring, stale-element detection, constraint linting, search, and metric overlays"
     },
     "containers-evolution": {
-      "title": "Evolution & Tooling Containers",
+      "title": "Evolution \u0026 Tooling Containers",
       "scope": "bausteinsicht",
       "include": [
         "bausteinsicht.cli",
@@ -978,6 +1010,48 @@
       ],
       "description": "Versioning and tooling containers: changelog, as-is/to-be diff, snapshots, multi-model workspaces, JSON Schema generation, and auto-layout"
     },
+    "containers-io": {
+      "title": "Export \u0026 Import Containers",
+      "scope": "bausteinsicht",
+      "include": [
+        "bausteinsicht.cli",
+        "bausteinsicht.model",
+        "bausteinsicht.export",
+        "bausteinsicht.exporter",
+        "bausteinsicht.importer",
+        "bausteinsicht.diagram",
+        "bausteinsicht.table",
+        "bausteinsicht.lsp"
+      ],
+      "description": "Containers reading and writing external formats: images, DSLs, text diagrams, tables, and the language server"
+    },
+    "containers-overview": {
+      "title": "Containers by Purpose",
+      "scope": "bausteinsicht",
+      "include": [
+        "developer",
+        "drawio_app",
+        "ide",
+        "bausteinsicht.group-core",
+        "bausteinsicht.group-io",
+        "bausteinsicht.group-analysis",
+        "bausteinsicht.group-evolution"
+      ],
+      "description": "The containers of Bausteinsicht in four groups: core, import and export, analysis, evolution; the views below show each group in detail"
+    },
+    "containers-sync": {
+      "title": "Sync Core Containers",
+      "scope": "bausteinsicht",
+      "include": [
+        "bausteinsicht.cli",
+        "bausteinsicht.model",
+        "bausteinsicht.sync",
+        "bausteinsicht.drawio",
+        "bausteinsicht.watcher",
+        "bausteinsicht.template"
+      ],
+      "description": "The bidirectional sync loop: CLI, model, drawio, sync engine, watcher, and template resolution"
+    },
     "context": {
       "title": "System Context",
       "include": [
@@ -987,6 +1061,16 @@
         "bausteinsicht"
       ],
       "description": "High-level view showing Bausteinsicht and its external actors"
+    },
+    "diagram-components": {
+      "title": "Diagram Package Components",
+      "scope": "bausteinsicht.diagram",
+      "include": [
+        "bausteinsicht.diagram.*",
+        "bausteinsicht.model",
+        "bausteinsicht.cli"
+      ],
+      "description": "Text-based diagram export components (Mermaid C4, PlantUML) and markdown wrapping"
     },
     "drawio-components": {
       "title": "draw.io Package Components",
@@ -999,6 +1083,26 @@
       ],
       "description": "Internal components of the draw.io XML handling package with external callers"
     },
+    "exporter-components": {
+      "title": "Exporter Package Components",
+      "scope": "bausteinsicht.exporter",
+      "include": [
+        "bausteinsicht.exporter.*",
+        "bausteinsicht.model",
+        "bausteinsicht.cli"
+      ],
+      "description": "Export components for converting Bausteinsicht model to external formats (Structurizr DSL)"
+    },
+    "importer-components": {
+      "title": "Importer Package Components",
+      "scope": "bausteinsicht.importer",
+      "include": [
+        "bausteinsicht.importer.*",
+        "bausteinsicht.model",
+        "bausteinsicht.cli"
+      ],
+      "description": "Import components for Structurizr DSL and LikeC4 format conversion to Bausteinsicht model"
+    },
     "model-components": {
       "title": "Model Package Components",
       "scope": "bausteinsicht.model",
@@ -1008,6 +1112,14 @@
         "bausteinsicht.sync"
       ],
       "description": "Internal components of the JSONC model management package with external callers"
+    },
+    "search-components": {
+      "title": "Search Package Components",
+      "scope": "bausteinsicht.search",
+      "include": [
+        "bausteinsicht.search.*"
+      ],
+      "description": "Case-insensitive substring search over elements, relationships and views, with a type filter"
     },
     "sync-components": {
       "title": "Sync Engine Components",
@@ -1020,55 +1132,6 @@
         "bausteinsicht.watcher"
       ],
       "description": "Internal components of the bidirectional sync engine and its key dependencies"
-    },
-    "diagram-components": {
-      "title": "Diagram Package Components",
-      "scope": "bausteinsicht.diagram",
-      "include": [
-        "bausteinsicht.diagram.*",
-        "bausteinsicht.model",
-        "bausteinsicht.cli"
-      ],
-      "description": "Text-based diagram export components (Mermaid C4, PlantUML) and markdown wrapping"
-    },
-    "importer-components": {
-      "title": "Importer Package Components",
-      "scope": "bausteinsicht.importer",
-      "include": [
-        "bausteinsicht.importer.*",
-        "bausteinsicht.model",
-        "bausteinsicht.cli"
-      ],
-      "description": "Import components for Structurizr DSL and LikeC4 format conversion to Bausteinsicht model"
-    },
-    "exporter-components": {
-      "title": "Exporter Package Components",
-      "scope": "bausteinsicht.exporter",
-      "include": [
-        "bausteinsicht.exporter.*",
-        "bausteinsicht.model",
-        "bausteinsicht.cli"
-      ],
-      "description": "Export components for converting Bausteinsicht model to external formats (Structurizr DSL)"
-    },
-    "search-components": {
-      "title": "Search Package Components",
-      "scope": "bausteinsicht.search",
-      "include": [
-        "bausteinsicht.search.*"
-      ],
-      "description": "Case-insensitive substring search over elements, relationships and views, with a type filter"
-    },
-    "cli-components": {
-      "title": "CLI Package Components",
-      "scope": "bausteinsicht.cli",
-      "include": [
-        "bausteinsicht.cli.*",
-        "bausteinsicht.model",
-        "bausteinsicht.sync",
-        "bausteinsicht.watcher"
-      ],
-      "description": "CLI subcommand clusters, grouped by concern rather than one component per file"
     }
   },
   "dynamicViews": [
@@ -1511,7 +1574,7 @@
     },
     {
       "key": "error-recovery",
-      "title": "Error & Recovery: Failed Write During Sync",
+      "title": "Error \u0026 Recovery: Failed Write During Sync",
       "description": "Why a failed or interrupted sync never corrupts the working files. The engine computes everything in memory first; each file is written afterwards via temp-file-plus-rename, and the state file is written last — so if an earlier write fails, state is left untouched and the next run re-detects and re-applies the same change with no manual repair. This linear rendering necessarily loses some of the branching/grouping nuance (\"atomic writes\" block, the write-fails/write-succeeds alt) that the hand-drawn version could show explicitly — see the step labels for the conditions that would otherwise be alt-branches.",
       "steps": [
         {
@@ -1619,7 +1682,7 @@
           "index": 6,
           "from": "architect",
           "to": "bausteinsicht.cli.add",
-          "label": "bausteinsicht add-from-pattern ‑‑pattern <name>"
+          "label": "bausteinsicht add-from-pattern ‑‑pattern \u003cname\u003e"
         },
         {
           "index": 7,
