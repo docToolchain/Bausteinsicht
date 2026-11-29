@@ -396,7 +396,7 @@ func applyViewMetadataAndLegend(in forwardRenderInputs, opts *ForwardOptions, vi
 // the view's resolved set that aren't already present.
 // For new pages, this populates elements already in sync state (#184, #188).
 // For existing pages, this adds elements newly included via view changes (#231).
-func populateNewPage(in forwardRenderInputs, viewID string, scopeID string, elemSet map[string]bool) {
+func populateNewPage(in forwardRenderInputs, viewID, scopeID string, elemSet map[string]bool) {
 	toPlace := collectElementsToPlace(in.page, scopeID, elemSet)
 	// An element the user deleted everywhere in draw.io is removed from the
 	// model by reverse sync in this same run; drawing it again would leave a
@@ -477,7 +477,7 @@ func viewLayoutMode(m *model.BausteinsichtModel, pageID string) string {
 // placeElementsWithLayout uses the layout engine to position toPlace on a
 // fresh page, resizing the scope boundary to fit if the engine computed
 // boundary dimensions.
-func placeElementsWithLayout(in forwardRenderInputs, viewID string, scopeID string, toPlace []string, layoutMode string) {
+func placeElementsWithLayout(in forwardRenderInputs, viewID, scopeID string, toPlace []string, layoutMode string) {
 	m := in.model
 	lr := computeLayout(toPlace, in.flat, in.templates, m.ElementOrder, scopeID, layoutMode, m.Relationships)
 
@@ -491,19 +491,19 @@ func placeElementsWithLayout(in forwardRenderInputs, viewID string, scopeID stri
 		if !ok {
 			continue
 		}
-		placeSingleElement(id, viewID, scopeID, in.page, in.templates, in.flat, &m.Specification, pos.X, pos.Y, false, in.result)
+		placeSingleElement(in, id, viewID, scopeID, position{X: pos.X, Y: pos.Y}, false)
 	}
 }
 
 // placeElementsIncrementally falls back to cursor-based grid placement for
 // elements newly included on an existing (non-fresh) page.
-func placeElementsIncrementally(in forwardRenderInputs, viewID string, scopeID string, toPlace []string) {
+func placeElementsIncrementally(in forwardRenderInputs, viewID, scopeID string, toPlace []string) {
 	page := in.page
 	pl := computePlacement(page)
 	pl.childCount[scopeID] = countScopeChildren(page, viewID, scopeID)
 	initialChildCount := pl.childCount[scopeID]
 	for _, id := range toPlace {
-		applyElementAdded(id, viewID, scopeID, page, in.templates, in.flat, &in.model.Specification, &pl, in.result)
+		applyElementAdded(in, id, viewID, scopeID, &pl)
 	}
 	// Expand only when new children were added in this pass (#330).
 	if scopeID != "" && pl.childCount[scopeID] > initialChildCount {
@@ -527,7 +527,7 @@ func connectorStyle(baseStyle, kind string, spec *model.Specification) string {
 // page but no connector exists yet. This ensures relationships involving
 // newly populated elements are rendered (#231). It returns the expected set
 // so stale connectors can be reconciled against it.
-func populateConnectors(in forwardRenderInputs, viewID string, scopeID string, elemSet map[string]bool) []viewConnector {
+func populateConnectors(in forwardRenderInputs, viewID, scopeID string, elemSet map[string]bool) []viewConnector {
 	deleted := deletedInDrawio(in.cs)
 	var conns []viewConnector
 	for _, vc := range expectedViewConnectors(in.model, elemSet, scopeID) {
@@ -617,7 +617,7 @@ func liftedOntoScope(orig, lifted, scopeID string) bool {
 
 // createConnectorIfAbsent creates the connector for a (possibly lifted)
 // relationship on page, unless a connector already exists at that index.
-func createConnectorIfAbsent(in forwardRenderInputs, viewID string, from, to string, index int, label string, dashed bool) {
+func createConnectorIfAbsent(in forwardRenderInputs, viewID, from, to string, index int, label string, dashed bool) {
 	srcRef := scopedCellID(viewID, from)
 	tgtRef := scopedCellID(viewID, to)
 	if in.page.FindConnector(srcRef, tgtRef, index) != nil {
@@ -690,8 +690,7 @@ func liftEndpoint(id string, elemFilter map[string]bool) string {
 // of a view (e.g., the parent system in a container view).
 // spec provides tag definitions for applying tag-based styles.
 func createScopeBoundary(
-	scopeID string,
-	viewID string,
+	scopeID, viewID string,
 	page *drawio.Page,
 	templates *drawio.TemplateSet,
 	flat map[string]*model.Element,
@@ -758,7 +757,7 @@ func createScopeBoundary(
 // viewID is used to scope cell IDs for file-wide uniqueness (empty = legacy).
 // scopeID identifies the boundary element for parenting children (empty = no scope).
 // spec provides tag definitions for applying tag-based styles.
-func applyChangesToPage(in forwardRenderInputs, elemFilter map[string]bool, viewID string, scopeID string) {
+func applyChangesToPage(in forwardRenderInputs, elemFilter map[string]bool, viewID, scopeID string) {
 	page := in.page
 	pl := computePlacement(page)
 	pl.childCount[scopeID] = countScopeChildren(page, viewID, scopeID)
@@ -774,15 +773,14 @@ func applyChangesToPage(in forwardRenderInputs, elemFilter map[string]bool, view
 }
 
 // applyModelElementChanges applies Added/Modified/Deleted element changes from cs to page.
-func applyModelElementChanges(in forwardRenderInputs, elemFilter map[string]bool, viewID string, scopeID string, pl *placement) {
-	spec := &in.model.Specification
+func applyModelElementChanges(in forwardRenderInputs, elemFilter map[string]bool, viewID, scopeID string, pl *placement) {
 	for _, ch := range in.cs.ModelElementChanges {
 		switch ch.Type {
 		case Added:
 			if elemFilter != nil && !elemFilter[ch.ID] {
 				continue
 			}
-			applyElementAdded(ch.ID, viewID, scopeID, in.page, in.templates, in.flat, spec, pl, in.result)
+			applyElementAdded(in, ch.ID, viewID, scopeID, pl)
 		case Modified:
 			if elemFilter != nil && !elemFilter[ch.ID] && ch.ID != scopeID {
 				continue
@@ -816,7 +814,7 @@ func applyElementDeleted(ch ElementChange, viewID string, page *drawio.Page, res
 // (e.g., api→db) and a lifted relationship (e.g., api.catalog→db lifted to
 // api→db) map to the same pair, the direct one's label is used for the
 // connector.
-func applyModelRelationshipChanges(in forwardRenderInputs, elemFilter map[string]bool, viewID string, scopeID string) {
+func applyModelRelationshipChanges(in forwardRenderInputs, elemFilter map[string]bool, viewID, scopeID string) {
 	liftedSeen := make(map[string]bool)
 	for pass := 0; pass < 2; pass++ {
 		for _, ch := range in.cs.ModelRelationshipChanges {
@@ -847,7 +845,7 @@ func applyRelationshipDeleted(ch RelationshipChange, viewID string, page *drawio
 // applyRelationshipUpsert applies a single Added/Modified relationship change
 // for one pass of the two-pass direct/lifted processing in
 // applyModelRelationshipChanges.
-func applyRelationshipUpsert(in forwardRenderInputs, ch RelationshipChange, pass int, elemFilter map[string]bool, viewID string, scopeID string, liftedSeen map[string]bool) {
+func applyRelationshipUpsert(in forwardRenderInputs, ch RelationshipChange, pass int, elemFilter map[string]bool, viewID, scopeID string, liftedSeen map[string]bool) {
 	from, to, ok := liftRelationshipEndpoints(ch, elemFilter, scopeID)
 	if !ok {
 		return
@@ -995,18 +993,10 @@ func computePlacement(page *drawio.Page) placement {
 // applyElementAdded creates a new element on page with a visual new-element marker.
 // If scopeID is set and the element is a child of the scope, it is parented to the
 // scope boundary cell.
-// spec provides tag definitions for applying tag-based styles.
-func applyElementAdded(
-	id string,
-	viewID string,
-	scopeID string,
-	page *drawio.Page,
-	templates *drawio.TemplateSet,
-	flat map[string]*model.Element,
-	spec *model.Specification,
-	pl *placement,
-	result *ForwardResult,
-) {
+// The page, templates, flattened model, result and the specification (tag
+// definitions for tag-based styles) come from in.
+func applyElementAdded(in forwardRenderInputs, id, viewID, scopeID string, pl *placement) {
+	page, templates, flat, spec, result := in.page, in.templates, in.flat, &in.model.Specification, in.result
 	// Skip layout/creation if element already exists on the page (prevents duplicates on sync
 	// state reset, #141). Still update content so model values are applied (e.g. description
 	// truncation kicks in even on existing elements after a state reset).
@@ -1058,18 +1048,9 @@ func applyElementAdded(
 }
 
 // placeSingleElement creates a new element at specific coordinates (used by layout engine).
-func placeSingleElement(
-	id string,
-	viewID string,
-	scopeID string,
-	page *drawio.Page,
-	templates *drawio.TemplateSet,
-	flat map[string]*model.Element,
-	spec *model.Specification,
-	x, y float64,
-	markNew bool,
-	result *ForwardResult,
-) {
+func placeSingleElement(in forwardRenderInputs, id, viewID, scopeID string, at position, markNew bool) {
+	page, templates, flat, spec, result := in.page, in.templates, in.flat, &in.model.Specification, in.result
+	x, y := at.X, at.Y
 	if page.FindElement(id) != nil {
 		return
 	}
@@ -1393,8 +1374,7 @@ func reconcileViewPage(
 	page *drawio.Page,
 	elemFilter map[string]bool,
 	flat map[string]*model.Element,
-	scopeID string,
-	viewID string,
+	scopeID, viewID string,
 	result *ForwardResult,
 ) {
 	if elemFilter == nil {
@@ -1568,8 +1548,7 @@ func setAttrOn(el *etree.Element, key, value string) {
 // contains the scope element. (#198)
 func createBackNavButton(
 	page *drawio.Page,
-	viewID string,
-	scopeID string,
+	viewID, scopeID string,
 	m *model.BausteinsichtModel,
 ) {
 	navCellID := "nav-back-" + viewID

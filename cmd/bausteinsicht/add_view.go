@@ -115,7 +115,7 @@ func runAddView(cmd *cobra.Command, args []string) error {
 		}
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(jsonBytes))
 	} else {
-		printAddViewText(cmd.OutOrStdout(), viewKey, viewExists, m.Views[viewKey], title, scope, includes, added)
+		printAddViewText(cmd.OutOrStdout(), addViewReport{key: viewKey, existed: viewExists, final: m.Views[viewKey], title: title, scope: scope, requested: includes, added: added})
 	}
 
 	return nil
@@ -213,10 +213,23 @@ func patchView(data []byte, key string, exists bool, final, requested model.View
 	return data, nil
 }
 
+// addViewReport is what "add view" did, for the text output: the view as it is now
+// and the include entries that were requested and that were new.
+type addViewReport struct {
+	key       string
+	existed   bool
+	final     model.View
+	title     string
+	scope     string
+	requested []string
+	added     []string
+}
+
 // printAddViewText reports what "add view" did: a new view is "added to model", an
 // existing one is "updated", with what the include list gained, what was already in
 // it, and the include list as it is now (#704).
-func printAddViewText(w io.Writer, key string, existed bool, final model.View, title, scope string, requested, added []string) {
+func printAddViewText(w io.Writer, r addViewReport) {
+	key, existed, final, title, scope, requested, added := r.key, r.existed, r.final, r.title, r.scope, r.requested, r.added
 	if !existed {
 		_, _ = fmt.Fprintf(w, "View '%s' added to model\n", key)
 	} else if len(added) > 0 {

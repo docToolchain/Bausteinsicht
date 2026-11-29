@@ -613,8 +613,7 @@ func detectElementChanges(
 	flatModel map[string]*model.Element,
 	drawioElems map[string]drawioElemSnapshot,
 	lastState *SyncState,
-	visibleElems map[string]bool,
-	newPageOnly map[string]bool,
+	visibleElems, newPageOnly map[string]bool,
 ) {
 	allIDsMap := unionElementIDs(flatModel, drawioElems, lastState)
 	allIDs := make([]string, 0, len(allIDsMap))
@@ -637,8 +636,7 @@ func detectElementChangeForID(
 	flatModel map[string]*model.Element,
 	drawioElems map[string]drawioElemSnapshot,
 	lastState *SyncState,
-	visibleElems map[string]bool,
-	newPageOnly map[string]bool,
+	visibleElems, newPageOnly map[string]bool,
 ) {
 	me, inModel := flatModel[id]
 	de, inDrawio := drawioElems[id]
@@ -702,7 +700,7 @@ func detectDrawioElementChange(ctx elemScanContext, id string, drawio presence[d
 
 // appendDrawioDeletionIfVisible appends a Deleted DrawioElementChange for id
 // unless its absence from draw.io is expected rather than a real deletion.
-func appendDrawioDeletionIfVisible(cs *ChangeSet, id string, lastState *SyncState, visibleElems map[string]bool, newPageOnly map[string]bool) {
+func appendDrawioDeletionIfVisible(cs *ChangeSet, id string, lastState *SyncState, visibleElems, newPageOnly map[string]bool) {
 	// Only treat as deleted if the element should be visible on at least one
 	// view page. Elements not in any view's resolved set are simply filtered
 	// out and their absence from draw.io is expected, not a deletion. (#108, #118)
@@ -883,8 +881,7 @@ func checkElemConflict(cs *ChangeSet, id, field, last, modelVal, drawioVal strin
 // user deletions (#167).
 func detectRelationshipChanges(
 	cs *ChangeSet,
-	modelRels map[string]RelationshipState,
-	drawioRels map[string]RelationshipState,
+	modelRels, drawioRels map[string]RelationshipState,
 	lastState *SyncState,
 	visibleRels map[string]bool,
 ) {
@@ -906,9 +903,7 @@ func detectRelationshipChanges(
 func detectRelationshipChangeForKey(
 	cs *ChangeSet,
 	k string,
-	modelRels map[string]RelationshipState,
-	drawioRels map[string]RelationshipState,
-	lastRels map[string]RelationshipState,
+	modelRels, drawioRels, lastRels map[string]RelationshipState,
 	visibleRels map[string]bool,
 ) {
 	mr, inModel := modelRels[k]
@@ -953,7 +948,7 @@ func detectModelRelationshipChange(cs *ChangeSet, from, to string, index int, mo
 
 // detectDrawioRelationshipChange appends the draw.io-side RelationshipChange
 // for a single relationship, comparing against last-sync state.
-func detectDrawioRelationshipChange(ctx relScanContext, k string, from, to string, index int, drawio, last presence[RelationshipState]) {
+func detectDrawioRelationshipChange(ctx relScanContext, k, from, to string, index int, drawio, last presence[RelationshipState]) {
 	dr, inDrawio := drawio.value, drawio.found
 	lr, inLast := last.value, last.found
 	switch {
@@ -1009,7 +1004,7 @@ func liftsRemovedRelationship(ctx relScanContext, from, to string, index int) bo
 // appendDeletedDrawioRelationship appends a Deleted DrawioRelationshipChange
 // unless the relationship isn't expected to have a connector on any visible
 // view (#167), or a lifted version of it still exists in draw.io (#223).
-func appendDeletedDrawioRelationship(cs *ChangeSet, k string, from, to string, index int, drawioRels map[string]RelationshipState, visibleRels map[string]bool) {
+func appendDeletedDrawioRelationship(cs *ChangeSet, k, from, to string, index int, drawioRels map[string]RelationshipState, visibleRels map[string]bool) {
 	// Only treat as deleted if the relationship should have a connector
 	// on at least one view page. Relationships whose endpoints are not
 	// visible on any view (due to filter changes) are simply absent from

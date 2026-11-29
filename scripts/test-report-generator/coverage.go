@@ -118,7 +118,7 @@ type CoverageDetails struct {
 }
 
 // parseCoverageFileDetailed parses coverage.out and returns both package and file-level coverage
-func parseCoverageFileDetailed(path string, sourceRoot string) (map[string]*CoverageInfo, *CoverageDetails, error) {
+func parseCoverageFileDetailed(path, sourceRoot string) (map[string]*CoverageInfo, *CoverageDetails, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open coverage file: %w", err)
@@ -254,7 +254,7 @@ func readModuleName(searchDir string) (string, error) {
 }
 
 // resolveModulePath converts an import path to a filesystem path
-func resolveModulePath(importPath string, searchDir string, moduleName string) string {
+func resolveModulePath(importPath, searchDir, moduleName string) string {
 	if moduleName == "" {
 		return ""
 	}

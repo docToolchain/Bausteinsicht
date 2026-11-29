@@ -134,7 +134,7 @@ func shouldFlag(elem *model.Element, lastModified time.Time, config StaleConfig)
 // Per-element git search is intentionally omitted: leaf-name matching causes
 // false negatives (elements sharing a leaf name alias each other) and runs
 // O(n) git subprocesses for large models.
-func resolveLastModified(elem *model.Element, _ string, _ string, fallback time.Time) time.Time {
+func resolveLastModified(elem *model.Element, _, _ string, fallback time.Time) time.Time {
 	if elem.LastModified != "" {
 		if t, err := time.Parse(time.RFC3339, elem.LastModified); err == nil {
 			return t

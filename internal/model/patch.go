@@ -245,7 +245,7 @@ func skipValue(data []byte, i, n int) int {
 
 // skipBraced skips a matched pair of braces/brackets, handling strings and
 // comments within.
-func skipBraced(data []byte, i, n int, open, close byte) int {
+func skipBraced(data []byte, i, n int, open, closing byte) int {
 	depth := 0
 	for i < n {
 		c := data[i]
@@ -273,7 +273,7 @@ func skipBraced(data []byte, i, n int, open, close byte) int {
 		switch c {
 		case open:
 			depth++
-		case close:
+		case closing:
 			depth--
 			if depth == 0 {
 				return i + 1

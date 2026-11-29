@@ -38,7 +38,7 @@ func (tc *TestChaos) CorruptFile(path string) {
 }
 
 // CorruptFilePartial truncates file to partial content.
-func (tc *TestChaos) CorruptFilePartial(path string, content string) {
+func (tc *TestChaos) CorruptFilePartial(path, content string) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		tc.t.Fatalf("CorruptFilePartial: %v", err)
@@ -85,7 +85,7 @@ func (tc *TestChaos) CreateEmptyFile(path string) string {
 }
 
 // CreateFileWithContent creates a file with specific content.
-func (tc *TestChaos) CreateFileWithContent(path string, content string) string {
+func (tc *TestChaos) CreateFileWithContent(path, content string) string {
 	absPath := filepath.Join(tc.tmpDir, path)
 	if err := os.MkdirAll(filepath.Dir(absPath), 0755); err != nil {
 		tc.t.Fatalf("CreateFileWithContent mkdir: %v", err)

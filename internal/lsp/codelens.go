@@ -117,7 +117,7 @@ func extractStatus(lines []string, startLine int) string {
 }
 
 // estimateViewCount counts how many views reference this element.
-func estimateViewCount(content string, elementID string) int {
+func estimateViewCount(content, elementID string) int {
 	// Count occurrences of the element ID in the document (rough estimate)
 	// A more precise implementation would parse the model and count actual view references
 	count := strings.Count(content, elementID) - 1 // Subtract 1 for the element definition itself

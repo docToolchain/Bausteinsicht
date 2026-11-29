@@ -26,7 +26,7 @@ func fieldMatch(value string, words []string, weight int) (score int, matched bo
 
 // scoreElement computes a relevance score for an element.
 // Returns the total score and the list of field names that contributed.
-func scoreElement(id, title, description, technology, kind string, tags []string, words []string) (int, []string) {
+func scoreElement(id, title, description, technology, kind string, tags, words []string) (int, []string) {
 	type field struct {
 		name   string
 		value  string
