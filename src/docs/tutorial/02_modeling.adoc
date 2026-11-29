@@ -144,6 +144,10 @@ Elements carry more than kind and title when you need it:
 | Anything else — owner, cost center, repository URL.
 |===
 
+== More than one team
+
+This tutorial models one architecture in one directory. If several teams each keep a model and you want one landscape across them, use a workspace: it merges the models, selects parts of them as black boxes and can fetch pinned remote models. See "Landscape from several models" in the link:../manual/user-manual.html#workspaces[user manual].
+
 == Checkpoint
 
 Run the validator after every editing session — it catches dangling relationship endpoints, unknown kinds, and lifecycle violations:

@@ -277,6 +277,72 @@ Example: the model has `customer → webshop.frontend`, but the System Context v
 
 This happens automatically — no configuration needed.
 
+[[workspaces]]
+=== Landscape from several models
+
+Every team keeps its own model in its own directory (one model per directory: model, diagram and sync state belong together). A **workspace** puts the models of several teams side by side in one landscape without copying them.
+
+You write one configuration file, `landscape.jsonc`, next to the team directories:
+
+.landscape.jsonc
+[source,jsonc]
+----
+{
+  "workspace": { "name": "Landscape" },
+  "models": [
+    // team A: the whole model, its elements get the prefix team_a
+    { "id": "team_a", "path": "team-a/architecture.jsonc" },
+    // team B: only the system "onlineshop", as a black box (depth 1)
+    { "id": "team_b", "path": "team-b/architecture.jsonc", "prefix": "b", "elements": ["onlineshop"], "depth": 1 }
+  ],
+  "crossModelRelationships": [
+    { "id": "buys", "from": "team_a:customer", "to": "team_b:onlineshop", "label": "buys from", "kind": "uses" }
+  ],
+  "views": {
+    "landscape": { "title": "Landscape", "include-from": ["team_a", "team_b"], "include-kinds": ["actor", "system"] }
+  }
+}
+----
+
+* `path` points at a model file, relative to the configuration. `prefix` (default: the `id`) is put in front of the element IDs of that model in the merged model, so `customer` of team A becomes `team_a_customer` and `onlineshop` of team B becomes `b_onlineshop`.
+* `elements` and `depth` import only part of a model: the listed top-level elements, each cut off at `depth` (`1` is the element alone, a black box). A partly imported model brings neither its views nor its constraints.
+* `crossModelRelationships` connect elements of different models, written as `<model id>:<element>`.
+* `views` select elements from several models (`include-from`, `include-kinds`, `exclude-kinds`); they become ordinary views of the merged model.
+
+The configuration is JSONC like the models. A key that does not exist (a typo such as `depthh`) is reported by `workspace validate`. Point `$schema` at `schemas/bausteinsicht-workspace.schema.json` and the editor completes the keys.
+
+Check the configuration and write the merged model:
+
+[source,bash]
+----
+bausteinsicht workspace validate landscape.jsonc
+bausteinsicht workspace list landscape.jsonc
+bausteinsicht workspace merge landscape.jsonc landscape-model.jsonc
+----
+
+`validate` checks every model and what the models cannot check alone: duplicate IDs or prefixes, cross-model relationships to elements that do not exist, and workspace views. `merge` refuses to replace an existing output file unless you give `--force`, and it never overwrites the configuration, its lock file or the input models. The merged model is an ordinary model: `bausteinsicht validate --model landscape-model.jsonc`, `sync` and the exports work on it (keep it in a directory of its own, because of "one model per directory", or give it its own `--drawio` and `--sync-state`).
+
+==== Models from other repositories
+
+Two ways to use a model that lives in another repository:
+
+. **Check it out** (for example as a git submodule or a CI step) and point `path` at the checkout. No network access by the tool.
+. **Remote source.** A model reference with `source` instead of `path` is an `https` URL of a model file, pinned by a tag or a commit in the URL. Remote sources are off until you list the host in `workspace.allowedHosts`:
++
+[source,jsonc]
+----
+{
+  "workspace": { "name": "Landscape", "allowedHosts": ["raw.githubusercontent.com"] },
+  "models": [
+    { "id": "billing", "source": "https://raw.githubusercontent.com/acme/billing/v1.4.0/architecture.jsonc" }
+  ]
+}
+----
++
+`bausteinsicht workspace fetch landscape.jsonc` is the only command that uses the network. It downloads the file into `.bausteinsicht-cache/` (git-ignored by its own `.gitignore`) and records its SHA-256 in `bausteinsicht.lock`. Commit the lock file. `validate`, `list` and `merge` read the cache and verify the hash; nothing is fetched implicitly, and a missing cache or lock entry tells you to run `workspace fetch`. If the content at the URL changes, the hash no longer matches and the command fails until you accept the change with `workspace fetch --update`. A URL that names a branch (`main`) is accepted but warned about: the hash is the real pin, a tag or commit makes the pin visible.
+
+The tool refuses private, loopback and link-local addresses, redirects and credentials in the URL. A token for a private host is read only from the environment variable `BAUSTEINSICHT_FETCH_TOKEN_<HOST>`, never from a file. See the link:../spec/02_cli_specification.html[CLI Specification] ("workspace") for all rules.
+
 === Template Customization
 
 Templates control the visual style of elements in draw.io.
@@ -545,6 +611,9 @@ See the link:../spec/02_cli_specification.html[CLI Specification] for full comma
 
 | `bausteinsicht add relationship`
 | Add relationship to model
+
+| `bausteinsicht workspace`
+| Combine the models of several teams into one landscape (`list`, `validate`, `merge`, `fetch`); see <<workspaces,Landscape from several models>>
 
 | `bausteinsicht export`
 | Export views as PNG/SVG images
