@@ -96,26 +96,34 @@ func objectChildRange(data []byte, i int, seg string) (entry, valStart, valEnd i
 		if i >= n || data[i] == '}' {
 			return 0, 0, 0, fmt.Errorf("key %q not found", seg)
 		}
-		if data[i] != '"' {
-			return 0, 0, 0, fmt.Errorf("expected '\"' at offset %d", i)
+		keyStart, key, valStart, err := readMember(data, i, n)
+		if err != nil {
+			return 0, 0, 0, err
 		}
-		keyStart := i
-		keyEnd := skipString(data, i, n)
-		key := string(data[keyStart+1 : keyEnd-1])
-		i = skipWhitespaceAndComments(data, keyEnd, n)
-		if i >= n || data[i] != ':' {
-			return 0, 0, 0, fmt.Errorf("expected ':' after key %q", key)
-		}
-		i = skipWhitespaceAndComments(data, i+1, n)
-		e := skipValue(data, i, n)
+		e := skipValue(data, valStart, n)
 		if key == seg {
-			return keyStart, i, e, nil
+			return keyStart, valStart, e, nil
 		}
 		i = skipWhitespaceAndComments(data, e, n)
 		if i < n && data[i] == ',' {
 			i++
 		}
 	}
+}
+
+// readMember reads the key of the object member that starts at data[i] and the
+// colon after it, and returns where the key starts and where its value starts.
+func readMember(data []byte, i, n int) (keyStart int, key string, valStart int, err error) {
+	if data[i] != '"' {
+		return 0, "", 0, fmt.Errorf("expected '\"' at offset %d", i)
+	}
+	keyEnd := skipString(data, i, n)
+	key = string(data[i+1 : keyEnd-1])
+	j := skipWhitespaceAndComments(data, keyEnd, n)
+	if j >= n || data[j] != ':' {
+		return 0, "", 0, fmt.Errorf("expected ':' after key %q", key)
+	}
+	return i, key, skipWhitespaceAndComments(data, j+1, n), nil
 }
 
 // locateEntry returns the entry range for the last segment of path.
