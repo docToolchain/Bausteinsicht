@@ -47,7 +47,7 @@ The workflow `.github/workflows/benchmarks.yml` ("Performance Benchmarks"):
   - A significant change of **+25 % or more** is an error annotation and **fails the job**.
   - Thresholds: `BENCH_WARN_PCT` and `BENCH_FAIL_PCT` in the workflow.
   - A comparison that has no result at all fails the job (it never passes silently).
-- The check is **not required** for merging. A red check on a PR is a regression that has to be explained: optimize it, or justify it in the PR ("Regression is acceptable because ..."); then the PR may be merged.
+- The check is **not required** for merging. A red check has to be looked at first: the annotation names the benchmark and the change for a regression, but the job can also be red because no comparison was produced (exit code 2, "no comparison") or an earlier step failed (build, benchmark run). Only a confirmed regression has to be explained: optimize it, or justify it in the PR ("Regression is acceptable because ..."); then the PR may be merged.
 
 ### On Every Push to Main
 - Runs the benchmarks (3 rounds of 2 samples) and keeps the result as the artifact `benchmarks-<sha>` (90 days), as a history. Nothing is committed: `main` is protected, and a baseline from an earlier run would be from a different runner.

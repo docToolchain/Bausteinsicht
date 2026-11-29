@@ -45,7 +45,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           mkdir -p /tmp/benchmarks
-          git worktree add /tmp/base "origin/${{ github.base_ref }}"
+          git worktree add /tmp/base "${{ github.event.pull_request.base.sha }}"
           read -ra flags <<< "$BENCH_FLAGS"
           : > /tmp/benchmarks/base.txt
           : > /tmp/benchmarks/new.txt
