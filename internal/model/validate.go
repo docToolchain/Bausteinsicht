@@ -10,6 +10,11 @@ import (
 )
 
 const (
+	msgMissingTitle = "missing required field \"title\""
+	docLinksSuffix  = ".docLinks"
+)
+
+const (
 	modelPathPrefix = "model."
 	relPathFmt      = "relationships[%d]"
 )
@@ -146,10 +151,10 @@ func validateElement(m *BausteinsichtModel, path string, elem Element, depth int
 	}
 
 	if elem.Title == "" {
-		errs = append(errs, ValidationError{Path: path, Message: "missing required field \"title\""})
+		errs = append(errs, ValidationError{Path: path, Message: msgMissingTitle})
 	}
 
-	errs = append(errs, validateDocLinks(path+".docLinks", elem.DocLinks)...)
+	errs = append(errs, validateDocLinks(path+docLinksSuffix, elem.DocLinks)...)
 	errs = append(errs, validateElementTags(m, path, elem)...)
 	errs = append(errs, validateLastModified(path, elem)...)
 
@@ -272,7 +277,7 @@ func validateViews(m *BausteinsichtModel) []ValidationError {
 	for id, view := range m.Views {
 		path := "views." + id
 		if view.Title == "" {
-			errs = append(errs, ValidationError{Path: path, Message: "missing required field \"title\""})
+			errs = append(errs, ValidationError{Path: path, Message: msgMissingTitle})
 		}
 		if !validLayouts[view.Layout] {
 			errs = append(errs, ValidationError{
@@ -280,7 +285,7 @@ func validateViews(m *BausteinsichtModel) []ValidationError {
 				Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", or empty)", view.Layout),
 			})
 		}
-		errs = append(errs, validateDocLinks(path+".docLinks", view.DocLinks)...)
+		errs = append(errs, validateDocLinks(path+docLinksSuffix, view.DocLinks)...)
 		if view.Scope != "" {
 			if _, err := lookupElement(m, view.Scope); err != nil {
 				errs = append(errs, ValidationError{
@@ -375,7 +380,7 @@ func validateDynamicView(m *BausteinsichtModel, dv DynamicView, path string) []V
 		errs = append(errs, ValidationError{Path: path, Message: "missing required field \"key\""})
 	}
 	if dv.Title == "" {
-		errs = append(errs, ValidationError{Path: path, Message: "missing required field \"title\""})
+		errs = append(errs, ValidationError{Path: path, Message: msgMissingTitle})
 	}
 	if len(dv.Steps) == 0 {
 		return append(errs, ValidationError{Path: path, Message: "dynamic view must have at least one step"})
@@ -850,7 +855,7 @@ func validateDocLinkTypes(m *BausteinsichtModel) []ValidationWarning {
 		sort.Strings(ids)
 		for _, id := range ids {
 			p := path + "." + id
-			check(p+".docLinks", elems[id].DocLinks)
+			check(p+docLinksSuffix, elems[id].DocLinks)
 			walk(p, elems[id].Children)
 		}
 	}
@@ -861,7 +866,7 @@ func validateDocLinkTypes(m *BausteinsichtModel) []ValidationWarning {
 	}
 	sort.Strings(viewKeys)
 	for _, k := range viewKeys {
-		check("views."+k+".docLinks", m.Views[k].DocLinks)
+		check("views."+k+docLinksSuffix, m.Views[k].DocLinks)
 	}
 	return ws
 }

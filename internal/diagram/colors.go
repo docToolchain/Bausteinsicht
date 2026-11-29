@@ -1,5 +1,12 @@
 package diagram
 
+const (
+	strokeGreen  = "#82b366"
+	fillGreen    = "#d5e8d4"
+	strokeYellow = "#d6b656"
+	fillYellow   = "#fff2cc"
+)
+
 // KindStyle defines fill and stroke colors for element kinds.
 type KindStyle struct {
 	Fill   string
@@ -13,14 +20,14 @@ var DefaultKindColors = map[string]KindStyle{
 	"person":          {Fill: "#dae8fc", Stroke: "#6c8ebf"},
 	"system":          {Fill: "#f5f5f5", Stroke: "#666666"},
 	"external_system": {Fill: "#e1d5e7", Stroke: "#9673a6"},
-	"container":       {Fill: "#d5e8d4", Stroke: "#82b366"},
-	"ui":              {Fill: "#d5e8d4", Stroke: "#82b366"},
-	"mobile":          {Fill: "#d5e8d4", Stroke: "#82b366"},
-	"datastore":       {Fill: "#fff2cc", Stroke: "#d6b656"},
-	"database":        {Fill: "#fff2cc", Stroke: "#d6b656"},
+	"container":       {Fill: fillGreen, Stroke: strokeGreen},
+	"ui":              {Fill: fillGreen, Stroke: strokeGreen},
+	"mobile":          {Fill: fillGreen, Stroke: strokeGreen},
+	"datastore":       {Fill: fillYellow, Stroke: strokeYellow},
+	"database":        {Fill: fillYellow, Stroke: strokeYellow},
 	"queue":           {Fill: "#ffe6cc", Stroke: "#d5a74e"},
-	"filestore":       {Fill: "#fff2cc", Stroke: "#d6b656"},
-	"component":       {Fill: "#d5e8d4", Stroke: "#82b366"},
+	"filestore":       {Fill: fillYellow, Stroke: strokeYellow},
+	"component":       {Fill: fillGreen, Stroke: strokeGreen},
 }
 
 // ColorForKind returns the style for a given element kind.
