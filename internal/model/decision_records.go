@@ -53,31 +53,38 @@ func validateDecisionRecords(m *BausteinsichtModel) ([]ValidationError, []Valida
 	var errs []ValidationError
 	var warns []ValidationWarning
 	for i, d := range m.Specification.Decisions {
-		where := fmt.Sprintf("specification.decisions[%d] (%s)", i, d.ID)
-		if d.Status != "" && !isKnownADRStatus(d.Status) {
-			warns = append(warns, ValidationWarning{Path: where, Message: fmt.Sprintf(
-				"status %q is not one of %s", d.Status, joinStatuses(KnownADRStatuses))})
-		}
-		if d.Date != "" {
-			if _, err := time.Parse("2006-01-02", d.Date); err != nil {
-				warns = append(warns, ValidationWarning{Path: where, Message: fmt.Sprintf(
-					"date %q is not a date (YYYY-MM-DD)", d.Date)})
-			}
-		}
-		if d.FilePath == "" {
-			continue
-		}
-		if _, _, outside := decisionFileLocation(d.FilePath); outside {
-			errs = append(errs, ValidationError{Path: where, Message: fmt.Sprintf(
-				"file %q is outside the project: use a path below the model's directory", d.FilePath)})
-			continue
-		}
-		if exists, checked := DecisionFileExists(m.BaseDir, d.FilePath); checked && !exists {
-			warns = append(warns, ValidationWarning{Path: where, Message: fmt.Sprintf(
-				"file %q does not exist", d.FilePath)})
-		}
+		e, w := validateDecisionRecord(m, fmt.Sprintf("specification.decisions[%d] (%s)", i, d.ID), d)
+		errs = append(errs, e...)
+		warns = append(warns, w...)
 	}
 	return errs, warns
+}
+
+// validateDecisionRecord checks one decision; where names it in the messages.
+func validateDecisionRecord(m *BausteinsichtModel, where string, d DecisionRecord) ([]ValidationError, []ValidationWarning) {
+	var warns []ValidationWarning
+	if d.Status != "" && !isKnownADRStatus(d.Status) {
+		warns = append(warns, ValidationWarning{Path: where, Message: fmt.Sprintf(
+			"status %q is not one of %s", d.Status, joinStatuses(KnownADRStatuses))})
+	}
+	if d.Date != "" {
+		if _, err := time.Parse("2006-01-02", d.Date); err != nil {
+			warns = append(warns, ValidationWarning{Path: where, Message: fmt.Sprintf(
+				"date %q is not a date (YYYY-MM-DD)", d.Date)})
+		}
+	}
+	if d.FilePath == "" {
+		return nil, warns
+	}
+	if _, _, outside := decisionFileLocation(d.FilePath); outside {
+		return []ValidationError{{Path: where, Message: fmt.Sprintf(
+			"file %q is outside the project: use a path below the model's directory", d.FilePath)}}, warns
+	}
+	if exists, checked := DecisionFileExists(m.BaseDir, d.FilePath); checked && !exists {
+		warns = append(warns, ValidationWarning{Path: where, Message: fmt.Sprintf(
+			"file %q does not exist", d.FilePath)})
+	}
+	return nil, warns
 }
 
 func isKnownADRStatus(s ADRStatus) bool {

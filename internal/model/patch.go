@@ -102,7 +102,6 @@ func findValueRange(data []byte, path []string) (int, int, error) {
 	n := len(data)
 
 	for depth := 0; depth < len(path); depth++ {
-		key := path[depth]
 		// Find the opening { of the current object.
 		i = skipToChar(data, i, n, '{')
 		if i >= n {
@@ -110,61 +109,61 @@ func findValueRange(data []byte, path []string) (int, int, error) {
 		}
 		i++ // skip '{'
 
-		// Find the matching key within this object.
-		found := false
-		for i < n {
-			i = skipWhitespaceAndComments(data, i, n)
-			if i >= n {
-				break
-			}
-			if data[i] == '}' {
-				break
-			}
-
-			// Read the key.
-			if data[i] != '"' {
-				return 0, 0, fmt.Errorf("expected '\"' at offset %d", i)
-			}
-			keyStart := i
-			keyEnd := skipString(data, i, n)
-			currentKey := string(data[keyStart+1 : keyEnd-1]) // strip quotes
-			i = keyEnd
-
-			// Skip colon.
-			i = skipWhitespaceAndComments(data, i, n)
-			if i >= n || data[i] != ':' {
-				return 0, 0, fmt.Errorf("expected ':' after key %q at offset %d", currentKey, i)
-			}
-			i++ // skip ':'
-			i = skipWhitespaceAndComments(data, i, n)
-
-			if currentKey == key {
-				if depth == len(path)-1 {
-					// This is the target value — find its extent.
-					valStart := i
-					valEnd := skipValue(data, i, n)
-					return valStart, valEnd, nil
-				}
-				// Need to descend into this value (next iteration).
-				found = true
-				break
-			}
-
-			// Skip the value to move to the next key.
-			i = skipValue(data, i, n)
-
-			// Skip optional comma.
-			i = skipWhitespaceAndComments(data, i, n)
-			if i < n && data[i] == ',' {
-				i++
-			}
+		valStart, found, err := seekKey(data, i, n, path[depth])
+		if err != nil {
+			return 0, 0, err
 		}
-		if !found && depth < len(path)-1 {
-			return 0, 0, fmt.Errorf("key %q not found in path %v", key, path[:depth+1])
+		switch {
+		case found && depth == len(path)-1:
+			// This is the target value — find its extent.
+			return valStart, skipValue(data, valStart, n), nil
+		case found:
+			i = valStart // descend into this value (next iteration)
+		case depth < len(path)-1:
+			return 0, 0, fmt.Errorf("key %q not found in path %v", path[depth], path[:depth+1])
 		}
 	}
 
 	return 0, 0, fmt.Errorf("path %v not found", path)
+}
+
+// seekKey scans the members of an object (i is just after its '{') for key and
+// returns the offset at which the value of the key starts.
+func seekKey(data []byte, i, n int, key string) (valueStart int, found bool, err error) {
+	for i < n {
+		i = skipWhitespaceAndComments(data, i, n)
+		if i >= n || data[i] == '}' {
+			break
+		}
+
+		// Read the key.
+		if data[i] != '"' {
+			return 0, false, fmt.Errorf("expected '\"' at offset %d", i)
+		}
+		keyEnd := skipString(data, i, n)
+		currentKey := string(data[i+1 : keyEnd-1]) // strip quotes
+		i = keyEnd
+
+		// Skip colon.
+		i = skipWhitespaceAndComments(data, i, n)
+		if i >= n || data[i] != ':' {
+			return 0, false, fmt.Errorf("expected ':' after key %q at offset %d", currentKey, i)
+		}
+		i++ // skip ':'
+		i = skipWhitespaceAndComments(data, i, n)
+
+		if currentKey == key {
+			return i, true, nil
+		}
+
+		// Skip the value to move to the next key, and an optional comma.
+		i = skipValue(data, i, n)
+		i = skipWhitespaceAndComments(data, i, n)
+		if i < n && data[i] == ',' {
+			i++
+		}
+	}
+	return 0, false, nil
 }
 
 // skipWhitespaceAndComments advances past whitespace and // comments.
@@ -174,27 +173,40 @@ func skipWhitespaceAndComments(data []byte, i, n int) int {
 			i++
 			continue
 		}
-		if i+1 < n && data[i] == '/' && data[i+1] == '/' {
-			// Skip to end of line.
-			for i < n && data[i] != '\n' {
-				i++
-			}
-			continue
+		next, isComment := skipComment(data, i, n)
+		if !isComment {
+			break
 		}
-		if i+1 < n && data[i] == '/' && data[i+1] == '*' {
-			i += 2
-			for i+1 < n {
-				if data[i] == '*' && data[i+1] == '/' {
-					i += 2
-					break
-				}
-				i++
-			}
-			continue
-		}
-		break
+		i = next
 	}
 	return i
+}
+
+// skipComment skips a // or /* */ comment that starts at data[i] and returns the
+// offset after it; isComment is false if data[i] does not start a comment. A
+// line comment ends before the line break, an unterminated block comment
+// leaves the offset at the last byte.
+func skipComment(data []byte, i, n int) (next int, isComment bool) {
+	if i+1 >= n || data[i] != '/' {
+		return i, false
+	}
+	switch data[i+1] {
+	case '/':
+		for i < n && data[i] != '\n' {
+			i++
+		}
+		return i, true
+	case '*':
+		i += 2
+		for i+1 < n {
+			if data[i] == '*' && data[i+1] == '/' {
+				return i + 2, true
+			}
+			i++
+		}
+		return i, true
+	}
+	return i, false
 }
 
 // skipString skips a JSON string starting at data[i] (which must be '"')
@@ -253,21 +265,8 @@ func skipBraced(data []byte, i, n int, open, closing byte) int {
 			i = skipString(data, i, n)
 			continue
 		}
-		if c == '/' && i+1 < n && data[i+1] == '/' {
-			for i < n && data[i] != '\n' {
-				i++
-			}
-			continue
-		}
-		if c == '/' && i+1 < n && data[i+1] == '*' {
-			i += 2
-			for i+1 < n {
-				if data[i] == '*' && data[i+1] == '/' {
-					i += 2
-					break
-				}
-				i++
-			}
+		if next, isComment := skipComment(data, i, n); isComment {
+			i = next
 			continue
 		}
 		switch c {
@@ -478,21 +477,8 @@ func skipToChar(data []byte, i, n int, ch byte) int {
 			i = skipString(data, i, n)
 			continue
 		}
-		if data[i] == '/' && i+1 < n && data[i+1] == '/' {
-			for i < n && data[i] != '\n' {
-				i++
-			}
-			continue
-		}
-		if data[i] == '/' && i+1 < n && data[i+1] == '*' {
-			i += 2
-			for i+1 < n {
-				if data[i] == '*' && data[i+1] == '/' {
-					i += 2
-					break
-				}
-				i++
-			}
+		if next, isComment := skipComment(data, i, n); isComment {
+			i = next
 			continue
 		}
 		if data[i] == ch {
