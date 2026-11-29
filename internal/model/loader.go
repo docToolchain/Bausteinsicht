@@ -167,74 +167,81 @@ func AutoDetect(dir string) (string, error) {
 // Comments inside strings are preserved.
 func StripJSONC(data []byte) []byte {
 	// Strip UTF-8 BOM if present.
-	if len(data) >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
-		data = data[3:]
-	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 
 	var sb strings.Builder
 	src := string(data)
-	i := 0
-	for i < len(src) {
-		// Handle string literals — skip their content intact
-		if src[i] == '"' {
+	for i := 0; i < len(src); {
+		switch {
+		case src[i] == '"':
+			// String literals — copy their content intact.
+			i = copyJSONString(&sb, src, i)
+		case strings.HasPrefix(src[i:], "/*"):
+			i = skipBlockComment(&sb, src, i)
+		case strings.HasPrefix(src[i:], "//"):
+			i = skipLineComment(&sb, src, i)
+		default:
 			sb.WriteByte(src[i])
 			i++
-			for i < len(src) {
-				if src[i] == '\\' && i+1 < len(src) {
-					sb.WriteByte(src[i])
-					sb.WriteByte(src[i+1])
-					i += 2
-					continue
-				}
-				sb.WriteByte(src[i])
-				if src[i] == '"' {
-					i++
-					break
-				}
-				i++
-			}
-			continue
 		}
-		// Handle block comments
-		if i+1 < len(src) && src[i] == '/' && src[i+1] == '*' {
-			// Trim trailing whitespace before comment if it's only
-			// whitespace since the last newline (i.e., comment on its own line).
-			s := sb.String()
-			lastNL := strings.LastIndex(s, "\n")
-			linePrefix := s[lastNL+1:]
-			if strings.TrimRight(linePrefix, " \t") == "" {
-				sb.Reset()
-				sb.WriteString(s[:lastNL+1])
-			}
-			i += 2
-			for i+1 < len(src) {
-				if src[i] == '*' && src[i+1] == '/' {
-					i += 2
-					break
-				}
-				i++
-			}
-			continue
-		}
-		// Handle single-line comments
-		if i+1 < len(src) && src[i] == '/' && src[i+1] == '/' {
-			// Trim trailing whitespace written before the comment
-			s := sb.String()
-			trimmed := strings.TrimRight(s, " \t")
-			sb.Reset()
-			sb.WriteString(trimmed)
-			for i < len(src) && src[i] != '\n' {
-				i++
-			}
-			continue
-		}
-		sb.WriteByte(src[i])
-		i++
 	}
 
 	// Remove trailing commas before } or ]
 	result := trailingCommaRe.ReplaceAllString(sb.String(), "$1")
 	return []byte(result)
+}
+
+// copyJSONString writes the string literal that starts at src[i] (a '"') to sb
+// and returns the offset after its closing quote.
+func copyJSONString(sb *strings.Builder, src string, i int) int {
+	sb.WriteByte(src[i])
+	i++
+	for i < len(src) {
+		if src[i] == '\\' && i+1 < len(src) {
+			sb.WriteByte(src[i])
+			sb.WriteByte(src[i+1])
+			i += 2
+			continue
+		}
+		sb.WriteByte(src[i])
+		if src[i] == '"' {
+			return i + 1
+		}
+		i++
+	}
+	return i
+}
+
+// skipBlockComment skips the /* */ comment that starts at src[i] and returns
+// the offset after it. A comment on its own line takes the whitespace before it
+// along, so no blank line remains.
+func skipBlockComment(sb *strings.Builder, src string, i int) int {
+	s := sb.String()
+	lastNL := strings.LastIndex(s, "\n")
+	if strings.TrimRight(s[lastNL+1:], " \t") == "" {
+		sb.Reset()
+		sb.WriteString(s[:lastNL+1])
+	}
+	i += 2
+	for i+1 < len(src) {
+		if src[i] == '*' && src[i+1] == '/' {
+			return i + 2
+		}
+		i++
+	}
+	return i
+}
+
+// skipLineComment skips the // comment that starts at src[i] up to the line
+// break (which stays) and drops the whitespace written before it.
+func skipLineComment(sb *strings.Builder, src string, i int) int {
+	trimmed := strings.TrimRight(sb.String(), " \t")
+	sb.Reset()
+	sb.WriteString(trimmed)
+	for i < len(src) && src[i] != '\n' {
+		i++
+	}
+	return i
 }
 
 // trailingCommaRe matches a comma optionally followed by whitespace before } or ]

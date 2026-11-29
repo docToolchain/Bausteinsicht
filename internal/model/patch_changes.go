@@ -99,30 +99,15 @@ func PatchRemoveChanges(data []byte, changes []Change) ([]byte, error) {
 	}
 	var elementPaths [][]string
 	for _, c := range changes {
-		switch {
-		case reRelRef.MatchString(c.Path):
-			m := reRelRef.FindStringSubmatch(c.Path)
-			i, _ := strconv.Atoi(m[1])
-			add([]string{"relationships"}, i)
-		case reRelEntry.MatchString(c.Path):
-			i, _ := strconv.Atoi(reRelEntry.FindStringSubmatch(c.Path)[1])
-			add([]string{"relationships"}, i)
-		case reViewRef.MatchString(c.Path):
-			m := reViewRef.FindStringSubmatch(c.Path)
-			i, _ := strconv.Atoi(m[3])
-			add([]string{"views", m[1], m[2]}, i)
-		case reStepRef.MatchString(c.Path):
-			m := reStepRef.FindStringSubmatch(c.Path)
-			s, _ := strconv.Atoi(m[2])
-			add([]string{"dynamicViews", "[" + m[1] + "]", "steps"}, s)
-		case reDynView.MatchString(c.Path):
-			i, _ := strconv.Atoi(reDynView.FindStringSubmatch(c.Path)[1])
-			add([]string{"dynamicViews"}, i)
-		case strings.HasPrefix(c.Path, "model."):
+		if strings.HasPrefix(c.Path, "model.") && !isReferenceChange(c.Path) {
 			elementPaths = append(elementPaths, SplitChangePath(c.Path))
-		default:
+			continue
+		}
+		array, index, ok := removedArrayEntry(c.Path)
+		if !ok {
 			return nil, fmt.Errorf("unexpected path %q", c.Path)
 		}
+		add(array, index)
 	}
 
 	// Steps and view lists first, whole dynamic views and relationships after
@@ -134,26 +119,69 @@ func PatchRemoveChanges(data []byte, changes []Change) ([]byte, error) {
 	sort.Slice(keys, func(i, j int) bool { return len(segsOf[keys[i]]) > len(segsOf[keys[j]]) })
 	var err error
 	for _, k := range keys {
-		var idx []int
-		for i := range removals[k] {
-			idx = append(idx, i)
-		}
-		sort.Sort(sort.Reverse(sort.IntSlice(idx)))
-		for _, i := range idx {
-			path := append(append([]string{}, segsOf[k]...), "["+strconv.Itoa(i)+"]")
-			// A step of a dynamic view that is removed as a whole is gone with it.
-			if data, err = RemoveEntry(data, path); err != nil {
-				if strings.HasPrefix(k, "dynamicViews/[") && !HasPath(data, segsOf[k]) {
-					continue
-				}
-				return nil, err
-			}
+		if data, err = removeIndexes(data, k, segsOf[k], removals[k]); err != nil {
+			return nil, err
 		}
 	}
 	for _, p := range elementPaths {
 		if data, err = RemoveEntry(data, p); err != nil {
 			return nil, err
 		}
+	}
+	return data, nil
+}
+
+// isReferenceChange reports whether a change path is a reference to a removed
+// element (a relationship, view entry, step or dynamic view), not an element.
+func isReferenceChange(path string) bool {
+	_, _, ok := removedArrayEntry(path)
+	return ok
+}
+
+// removedArrayEntry maps the path of a cascade change to the array it removes an
+// entry from and the index of that entry.
+func removedArrayEntry(path string) (array []string, index int, ok bool) {
+	switch {
+	case reRelRef.MatchString(path):
+		index, _ = strconv.Atoi(reRelRef.FindStringSubmatch(path)[1])
+		return []string{"relationships"}, index, true
+	case reRelEntry.MatchString(path):
+		index, _ = strconv.Atoi(reRelEntry.FindStringSubmatch(path)[1])
+		return []string{"relationships"}, index, true
+	case reViewRef.MatchString(path):
+		m := reViewRef.FindStringSubmatch(path)
+		index, _ = strconv.Atoi(m[3])
+		return []string{"views", m[1], m[2]}, index, true
+	case reStepRef.MatchString(path):
+		m := reStepRef.FindStringSubmatch(path)
+		index, _ = strconv.Atoi(m[2])
+		return []string{"dynamicViews", "[" + m[1] + "]", "steps"}, index, true
+	case reDynView.MatchString(path):
+		index, _ = strconv.Atoi(reDynView.FindStringSubmatch(path)[1])
+		return []string{"dynamicViews"}, index, true
+	}
+	return nil, 0, false
+}
+
+// removeIndexes removes the entries with the given indexes from the array at
+// segs, from the highest index down. A step of a dynamic view that is removed as
+// a whole is gone with it.
+func removeIndexes(data []byte, key string, segs []string, indexes map[int]bool) ([]byte, error) {
+	var idx []int
+	for i := range indexes {
+		idx = append(idx, i)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(idx)))
+	for _, i := range idx {
+		path := append(append([]string{}, segs...), "["+strconv.Itoa(i)+"]")
+		out, err := RemoveEntry(data, path)
+		if err != nil {
+			if strings.HasPrefix(key, "dynamicViews/[") && !HasPath(data, segs) {
+				continue
+			}
+			return nil, err
+		}
+		data = out
 	}
 	return data, nil
 }

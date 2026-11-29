@@ -62,40 +62,61 @@ var constraintFields = map[string][]string{
 // (or everything), so it is reported instead of evaluated (#727). An unknown
 // rule is reported elsewhere.
 func CheckConstraint(c Constraint) []ConstraintProblem {
-	var ps []ConstraintProblem
-	need := func(field, msg string) { ps = append(ps, ConstraintProblem{Field: field, Message: msg}) }
 	switch c.Rule {
 	case ruleNoRelationship, ruleAllowedRelationship:
-		fromSet := c.From != "" || c.FromTag != "" || c.FromKind != ""
-		if c.Rule == ruleAllowedRelationship {
-			fromSet = fromSet || len(c.FromTags) > 0 || len(c.FromKinds) > 0
-		}
-		if !fromSet {
-			need("", fmt.Sprintf("rule %q needs a from selector (from, from-tag or from-kind)", c.Rule))
-		}
-		if c.To == "" && c.ToTag == "" && c.ToKind == "" {
-			need("", fmt.Sprintf("rule %q needs a to selector (to, to-tag or to-kind)", c.Rule))
-		}
+		return checkRelationshipConstraint(c)
 	case ruleRequiredField:
-		if c.ElementKind == "" && c.Tag == "" {
-			need("", fmt.Sprintf("rule %q needs an element-kind or tag selector", c.Rule))
-		}
-		switch c.Field {
-		case "description", "technology", "title":
-		default:
-			need("field", fmt.Sprintf("field %q must be one of description, technology, title", c.Field))
-		}
+		return checkRequiredFieldConstraint(c)
 	case ruleMaxDepth:
 		if c.Max < 1 {
-			need("max", fmt.Sprintf("max must be at least 1, got %d", c.Max))
+			return []ConstraintProblem{{Field: "max", Message: fmt.Sprintf("max must be at least 1, got %d", c.Max)}}
 		}
 	case ruleTechnologyAllowed:
-		if c.ElementKind == "" && c.Tag == "" {
-			need("", fmt.Sprintf("rule %q needs an element-kind or tag selector", c.Rule))
-		}
-		if len(c.Technologies) == 0 {
-			need("technologies", "technologies must list at least one allowed technology")
-		}
+		return checkTechnologyConstraint(c)
+	}
+	return nil
+}
+
+// checkRelationshipConstraint reports a missing from or to selector.
+func checkRelationshipConstraint(c Constraint) []ConstraintProblem {
+	var ps []ConstraintProblem
+	fromSet := c.From != "" || c.FromTag != "" || c.FromKind != ""
+	if c.Rule == ruleAllowedRelationship {
+		fromSet = fromSet || len(c.FromTags) > 0 || len(c.FromKinds) > 0
+	}
+	if !fromSet {
+		ps = append(ps, ConstraintProblem{Message: fmt.Sprintf("rule %q needs a from selector (from, from-tag or from-kind)", c.Rule)})
+	}
+	if c.To == "" && c.ToTag == "" && c.ToKind == "" {
+		ps = append(ps, ConstraintProblem{Message: fmt.Sprintf("rule %q needs a to selector (to, to-tag or to-kind)", c.Rule)})
+	}
+	return ps
+}
+
+// checkRequiredFieldConstraint reports a missing selector and a field that the
+// rule cannot check.
+func checkRequiredFieldConstraint(c Constraint) []ConstraintProblem {
+	var ps []ConstraintProblem
+	if c.ElementKind == "" && c.Tag == "" {
+		ps = append(ps, ConstraintProblem{Message: fmt.Sprintf("rule %q needs an element-kind or tag selector", c.Rule)})
+	}
+	switch c.Field {
+	case "description", "technology", "title":
+	default:
+		ps = append(ps, ConstraintProblem{Field: "field", Message: fmt.Sprintf("field %q must be one of description, technology, title", c.Field)})
+	}
+	return ps
+}
+
+// checkTechnologyConstraint reports a missing selector and an empty list of
+// allowed technologies.
+func checkTechnologyConstraint(c Constraint) []ConstraintProblem {
+	var ps []ConstraintProblem
+	if c.ElementKind == "" && c.Tag == "" {
+		ps = append(ps, ConstraintProblem{Message: fmt.Sprintf("rule %q needs an element-kind or tag selector", c.Rule)})
+	}
+	if len(c.Technologies) == 0 {
+		ps = append(ps, ConstraintProblem{Field: "technologies", Message: "technologies must list at least one allowed technology"})
 	}
 	return ps
 }
