@@ -79,44 +79,19 @@ func (s *Server) readMessages() error {
 	reader := bufio.NewReader(os.Stdin)
 
 	for {
-		// Read headers
-		headers := make(map[string]string)
-		for {
-			line, err := reader.ReadString('\n')
-			if err == io.EOF {
-				return nil // Client disconnected cleanly
-			}
-			if err != nil {
-				return err
-			}
-			line = strings.TrimSpace(line)
-			if line == "" {
-				break
-			}
-			parts := strings.Split(line, ": ")
-			if len(parts) == 2 {
-				headers[parts[0]] = parts[1]
-			}
+		headers, err := readHeaders(reader)
+		if err == io.EOF {
+			return nil // Client disconnected cleanly
 		}
-
-		// Read body
-		contentLength := headers["Content-Length"]
-		if contentLength == "" {
-			continue
-		}
-
-		length, err := strconv.Atoi(contentLength)
 		if err != nil {
-			continue
-		}
-
-		body := make([]byte, length)
-		_, err = io.ReadFull(reader, body)
-		if err != nil {
-			if err == io.EOF {
-				return fmt.Errorf("unexpected EOF while reading message body")
-			}
 			return err
+		}
+		body, err := readBody(reader, headers)
+		if err != nil {
+			return err
+		}
+		if body == nil {
+			continue // no usable Content-Length
 		}
 
 		// Parse and handle message
@@ -125,13 +100,51 @@ func (s *Server) readMessages() error {
 			log.Printf("Failed to parse message: %v", err)
 			continue
 		}
-
-		// Handle message
-		response := s.handleMessage(&msg)
-		if response != nil {
+		if response := s.handleMessage(&msg); response != nil {
 			s.sendMessage(response)
 		}
 	}
+}
+
+// readHeaders reads the header lines of one message up to the blank line. It
+// returns io.EOF if the client has disconnected.
+func readHeaders(reader *bufio.Reader) (map[string]string, error) {
+	headers := make(map[string]string)
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return nil, err
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			return headers, nil
+		}
+		parts := strings.Split(line, ": ")
+		if len(parts) == 2 {
+			headers[parts[0]] = parts[1]
+		}
+	}
+}
+
+// readBody reads the body that the Content-Length header announces. It returns
+// nil without an error if the header is missing or not a number.
+func readBody(reader *bufio.Reader, headers map[string]string) ([]byte, error) {
+	contentLength := headers["Content-Length"]
+	if contentLength == "" {
+		return nil, nil
+	}
+	length, err := strconv.Atoi(contentLength)
+	if err != nil {
+		return nil, nil
+	}
+	body := make([]byte, length)
+	if _, err := io.ReadFull(reader, body); err != nil {
+		if err == io.EOF {
+			return nil, fmt.Errorf("unexpected EOF while reading message body")
+		}
+		return nil, err
+	}
+	return body, nil
 }
 
 func (s *Server) handleMessage(msg *JSONRPCMessage) interface{} {

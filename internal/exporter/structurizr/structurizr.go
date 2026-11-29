@@ -74,16 +74,37 @@ type exporter struct {
 func (e *exporter) writeElement(b *strings.Builder, dotPath string, elem model.Element, indent string) {
 	varName := e.varMap[dotPath]
 	kind := toStructurizrKind(elem.Kind)
-	desc := escDQ(elem.Description)
-	tech := escDQ(elem.Technology)
 	title := escDQ(elem.Title)
 	if title == "" {
 		title = varName
 	}
+	args := elementArgs(kind, elem, title)
+	var line strings.Builder
+	fmt.Fprintf(&line, "%s%s = %s", indent, varName, kind)
+	for _, a := range args {
+		fmt.Fprintf(&line, " \"%s\"", a)
+	}
 
-	// Structurizr: person/softwareSystem take name, description; container and
-	// component take name, description, technology. A technology without a
-	// description keeps its slot with an empty description.
+	if len(elem.Children) > 0 {
+		fmt.Fprintf(b, "%s {\n", line.String())
+		for _, childKey := range sortedKeys(elem.Children) {
+			childElem := elem.Children[childKey]
+			childDotPath := dotPath + "." + childKey
+			e.writeElement(b, childDotPath, childElem, indent+"    ")
+		}
+		fmt.Fprintf(b, "%s}\n", indent)
+	} else {
+		fmt.Fprintf(b, "%s\n", line.String())
+	}
+}
+
+// elementArgs returns the quoted arguments of an element in the DSL.
+// Structurizr: person/softwareSystem take name, description; container and
+// component take name, description, technology. A technology without a
+// description keeps its slot with an empty description.
+func elementArgs(kind string, elem model.Element, title string) []string {
+	desc := escDQ(elem.Description)
+	tech := escDQ(elem.Technology)
 	args := []string{title, desc}
 	if hasTechnologySlot(kind) {
 		args = append(args, tech)
@@ -107,23 +128,7 @@ func (e *exporter) writeElement(b *strings.Builder, dotPath string, elem model.E
 		}
 		args = append(args, escDQ(strings.Join(tags, ",")))
 	}
-	var line strings.Builder
-	fmt.Fprintf(&line, "%s%s = %s", indent, varName, kind)
-	for _, a := range args {
-		fmt.Fprintf(&line, " \"%s\"", a)
-	}
-
-	if len(elem.Children) > 0 {
-		fmt.Fprintf(b, "%s {\n", line.String())
-		for _, childKey := range sortedKeys(elem.Children) {
-			childElem := elem.Children[childKey]
-			childDotPath := dotPath + "." + childKey
-			e.writeElement(b, childDotPath, childElem, indent+"    ")
-		}
-		fmt.Fprintf(b, "%s}\n", indent)
-	} else {
-		fmt.Fprintf(b, "%s\n", line.String())
-	}
+	return args
 }
 
 // exportTags returns the tags of elem, the one that its kind stands for first.

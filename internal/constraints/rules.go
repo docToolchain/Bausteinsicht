@@ -232,39 +232,7 @@ func noCircularDependency(c model.Constraint, m *model.BausteinsichtModel) []Vio
 		adj[rel.From] = append(adj[rel.From], rel.To)
 	}
 
-	visited := make(map[string]bool)
-	inStack := make(map[string]bool)
-	var cycles []string
-
-	var dfs func(node string, path []string)
-	dfs = func(node string, path []string) {
-		visited[node] = true
-		inStack[node] = true
-		path = append(path, node)
-
-		for _, neighbour := range adj[node] {
-			if !visited[neighbour] {
-				dfs(neighbour, path)
-			} else if inStack[neighbour] {
-				// Found a cycle — record the loop segment.
-				for i, n := range path {
-					if n == neighbour {
-						cycle := strings.Join(append(path[i:], neighbour), " → ")
-						cycles = append(cycles, cycle)
-						break
-					}
-				}
-			}
-		}
-		inStack[node] = false
-	}
-
-	for node := range adj {
-		if !visited[node] {
-			dfs(node, nil)
-		}
-	}
-
+	cycles := findCycles(adj)
 	if len(cycles) == 0 {
 		return nil
 	}
@@ -273,6 +241,50 @@ func noCircularDependency(c model.Constraint, m *model.BausteinsichtModel) []Vio
 		Message:      withDescription(c, "circular dependencies detected"),
 		Elements:     cycles,
 	}}
+}
+
+// cycleFinder is a depth-first search that records the cycles it runs into.
+type cycleFinder struct {
+	adj     map[string][]string
+	visited map[string]bool
+	inStack map[string]bool
+	cycles  []string
+}
+
+// findCycles returns the cycles of the graph as "a → b → a" strings.
+func findCycles(adj map[string][]string) []string {
+	f := &cycleFinder{adj: adj, visited: make(map[string]bool), inStack: make(map[string]bool)}
+	for node := range adj {
+		if !f.visited[node] {
+			f.dfs(node, nil)
+		}
+	}
+	return f.cycles
+}
+
+func (f *cycleFinder) dfs(node string, path []string) {
+	f.visited[node] = true
+	f.inStack[node] = true
+	path = append(path, node)
+
+	for _, neighbour := range f.adj[node] {
+		if !f.visited[neighbour] {
+			f.dfs(neighbour, path)
+		} else if f.inStack[neighbour] {
+			f.recordCycle(path, neighbour)
+		}
+	}
+	f.inStack[node] = false
+}
+
+// recordCycle records the loop segment of path that starts at neighbour.
+func (f *cycleFinder) recordCycle(path []string, neighbour string) {
+	for i, n := range path {
+		if n == neighbour {
+			f.cycles = append(f.cycles, strings.Join(append(path[i:], neighbour), " → "))
+			return
+		}
+	}
 }
 
 // technologyAllowed enforces that elements of elementKind only use technologies
