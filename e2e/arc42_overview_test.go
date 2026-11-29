@@ -29,17 +29,22 @@ func TestArc42ContainerOverviewByPurpose(t *testing.T) {
 			t.Errorf("the model has no element %s", g)
 		}
 	}
-	// The groups are no containers (the drift check compares containers with Go
-	// packages), they have their own kind.
-	if !regexp.MustCompile(`"group":\s*\{`).MatchString(model) {
-		t.Error("the specification has no kind group")
+	// The groups are containers in the picture (a Go package group), but no Go
+	// packages: the full Container View, which the drift check compares with the
+	// packages, must not show them.
+	full := model[strings.Index(model, `"containers": {`):]
+	full = full[:strings.Index(full, `"description"`)]
+	for _, g := range groups {
+		if !strings.Contains(full, `"exclude"`) || !strings.Contains(full, `"bausteinsicht.`+g+`"`) {
+			t.Errorf("the view containers must exclude bausteinsicht.%s", g)
+		}
 	}
 
 	chapter := readDoc(t, "src/docs/arc42/chapters/05_building_block_view.adoc")
 	overview := strings.Index(chapter, "architecture-containers-overview.svg")
-	full := strings.Index(chapter, "architecture-containers.svg")
-	if overview < 0 || full < 0 || overview > full {
-		t.Errorf("chapter 5 must show the overview (%d) before the full Container View (%d)", overview, full)
+	fullView := strings.Index(chapter, "architecture-containers.svg")
+	if overview < 0 || fullView < 0 || overview > fullView {
+		t.Errorf("chapter 5 must show the overview (%d) before the full Container View (%d)", overview, fullView)
 	}
 	if !strings.Contains(chapter, "containers-overview-elements.adoc") {
 		t.Error("chapter 5 must include the element table of the overview")

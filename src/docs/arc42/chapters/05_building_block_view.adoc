@@ -12,8 +12,15 @@ ifndef::imagesdir[:imagesdir: ../../images]
 
 === Level 1: Overall System
 
+Read this first: the containers in four groups. The **core** (CLI, model, sync engine, draw.io handling, watcher, template) keeps model and diagram together; **import and export**, **analysis and governance** and **evolution and tooling** are used by the commands on top of the core. The group boxes are for orientation only; they are not Go packages. The complete Container View below shows every container, and the four views of "Container View by Domain" show each group in detail.
+
+.Containers by purpose (generated from architecture model via draw.io export)
+image::arc42/architecture-containers-overview.svg[The containers of Bausteinsicht in four groups: core, import and export, analysis and governance, evolution and tooling; the core is used by the other three groups,width=80%]
+
+include::containers-overview-elements.adoc[]
+
 .Container View (generated from architecture model)
-image::arc42/architecture-containers.svg[Container View,width=80%]
+image::arc42/architecture-containers.svg[Container View with all containers of Bausteinsicht and their relationships,width=80%]
 
 ==== Motivation
 

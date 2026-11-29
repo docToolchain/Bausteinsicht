@@ -1,0 +1,40 @@
+[cols="2,1,1,3"]
+|===
+| Element | Kind | Technology | Description
+
+| Analysis and Governance
+| container
+| 
+| Dependency graph, health score, stale elements, constraints, search and metric overlays: read-only
+
+| Core
+| container
+| 
+| CLI (the commands the developer runs), model, sync engine, draw.io handling, watcher, template: the loop that keeps model and diagram together
+
+| Evolution and Tooling
+| container
+| 
+| Changelog, diff, snapshots, workspaces, JSON Schema and auto-layout
+
+| Import and Export
+| container
+| 
+| Images, text diagrams, tables, DSL import and export, and the language server
+
+| Developer
+| actor
+| 
+| Developer using the Bausteinsicht CLI to manage architecture models
+
+| draw.io App
+| external_system
+| 
+| draw.io desktop or web application for visual diagram editing
+
+| IDE
+| external_system
+| 
+| IDE with JSON Schema support for JSONC editing with autocompletion
+
+|===
