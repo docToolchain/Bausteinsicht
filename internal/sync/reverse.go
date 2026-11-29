@@ -279,10 +279,14 @@ func applyReverseElementAdded(ch ElementChange, m *model.BausteinsichtModel, fla
 		title = ch.ID
 		note += " (the shape has no title, the ID is used)"
 	}
-	m.Model[ch.ID] = model.Element{
+	imported := model.Element{
 		Kind:  kind,
 		Title: title,
 	}
+	m.Model[ch.ID] = imported
+	// Elements are imported before relationships; a connector to this shape in
+	// the same run must see it (#773).
+	flatModel[ch.ID] = &imported
 	result.ElementsCreated++
 	result.Warnings = append(result.Warnings,
 		fmt.Sprintf("New element %q added from draw.io (kind=%q)%s — review and assign a meaningful ID and kind.", ch.ID, kind, note))
