@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/diagram"
@@ -58,22 +57,10 @@ func runExportSequence(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("unknown diagram format %q: valid values are \"plantuml\" and \"mermaid\"", diagramFormat), 2)
 	}
 
-	// Select views to export.
-	views := m.DynamicViews
-	if viewKey != "" {
-		var found *model.DynamicView
-		for i := range m.DynamicViews {
-			if m.DynamicViews[i].Key == viewKey {
-				found = &m.DynamicViews[i]
-				break
-			}
-		}
-		if found == nil {
-			return exitWithCode(fmt.Errorf("dynamic view %q not found", viewKey), 1)
-		}
-		views = []model.DynamicView{*found}
+	views, err := selectDynamicViews(m, viewKey)
+	if err != nil {
+		return err
 	}
-
 	if len(views) == 0 {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No dynamic views defined in model.")
 		return nil
@@ -85,25 +72,22 @@ func runExportSequence(cmd *cobra.Command, _ []string) error {
 	}
 
 	render := func(v model.DynamicView) string {
-		if diagramFormat == "mermaid" {
-			return diagram.RenderSequenceMermaid(v, flat, &m.Specification)
+		src := renderSequence(diagramFormat, v, flat, m)
+		if src == "" {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: view %q resolved to empty diagram\n", v.Key)
 		}
-		return diagram.RenderSequencePlantUML(v, flat, &m.Specification)
+		return src
 	}
 
 	// JSON output. (#631) With --output: write files and report "path"; without: report "source".
 	if format == "json" {
 		items := make([]exportItem, 0, len(views))
 		for _, v := range views {
-			src := render(v)
-			if src == "" {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: view %q resolved to empty diagram\n", v.Key)
-			}
-			content := src
+			content := render(v)
 			if outputDir != "" {
-				content = fenceForFile(ext, src)
+				content = fenceForFile(ext, content)
 			}
-			items = append(items, exportItem{viewKey: v.Key, filename: "sequence-" + export.SafeViewKey(v.Key) + "." + ext, content: content})
+			items = append(items, exportItem{viewKey: v.Key, filename: sequenceFileName(v.Key, ext), content: content})
 		}
 		return emitExportItems(cmd, diagramFormat, outputDir, items)
 	}
@@ -111,24 +95,38 @@ func runExportSequence(cmd *cobra.Command, _ []string) error {
 	// Text / file output.
 	for _, v := range views {
 		source := render(v)
-		if source == "" {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: view %q resolved to empty diagram\n", v.Key)
+		if outputDir != "" {
+			source = fenceForFile(ext, source)
 		}
-
-		if outputDir == "" {
-			_, _ = fmt.Fprint(cmd.OutOrStdout(), source)
-			continue
+		if err := printOrWriteExport(cmd, outputDir, sequenceFileName(v.Key, ext), source); err != nil {
+			return err
 		}
-
-		filename := "sequence-" + export.SafeViewKey(v.Key) + "." + ext
-		absPath, writeErr := writeExportFile(filepath.Join(outputDir, filename), []byte(fenceForFile(ext, source)))
-		if writeErr != nil {
-			return exitWithCode(writeErr, 2)
-		}
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Exported: %s\n", absPath)
 	}
-
 	return nil
+}
+
+// selectDynamicViews is all dynamic views, or the one with the given key.
+func selectDynamicViews(m *model.BausteinsichtModel, viewKey string) ([]model.DynamicView, error) {
+	if viewKey == "" {
+		return m.DynamicViews, nil
+	}
+	for i := range m.DynamicViews {
+		if m.DynamicViews[i].Key == viewKey {
+			return []model.DynamicView{m.DynamicViews[i]}, nil
+		}
+	}
+	return nil, exitWithCode(fmt.Errorf("dynamic view %q not found", viewKey), 1)
+}
+
+func renderSequence(diagramFormat string, v model.DynamicView, flat map[string]*model.Element, m *model.BausteinsichtModel) string {
+	if diagramFormat == "mermaid" {
+		return diagram.RenderSequenceMermaid(v, flat, &m.Specification)
+	}
+	return diagram.RenderSequencePlantUML(v, flat, &m.Specification)
+}
+
+func sequenceFileName(viewKey, ext string) string {
+	return "sequence-" + export.SafeViewKey(viewKey) + "." + ext
 }
 
 // fenceForFile prepares a rendered diagram for a file of the given extension: a
