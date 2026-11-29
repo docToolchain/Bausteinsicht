@@ -18,6 +18,7 @@ import (
 type SyncState struct {
 	Checksum         string                  `json:"checksum,omitempty"`
 	Timestamp        string                  `json:"timestamp"`
+	ModelFile        string                  `json:"model_file,omitempty"` // file name of the model this state belongs to (#650)
 	ModelHash        string                  `json:"model_hash"`
 	DrawioHash       string                  `json:"drawio_hash"`
 	Elements         map[string]ElementState `json:"elements"`
@@ -43,6 +44,18 @@ type RelationshipState struct {
 	Label   string   `json:"label,omitempty"`
 	Kind    string   `json:"kind,omitempty"`
 	PageIDs []string `json:"-"` // transient: only used during change detection
+}
+
+// CheckStateOwner refuses a sync state that was written for another model: two
+// models in one directory that use the same state would each see the changes of
+// the other. A state without a model file name (written by an earlier version)
+// is accepted and gets the name at its next save (#650).
+func CheckStateOwner(state *SyncState, statePath, modelPath string) error {
+	if state == nil || state.ModelFile == "" || state.ModelFile == filepath.Base(modelPath) {
+		return nil
+	}
+	return fmt.Errorf("the sync state %s belongs to the model %s, not to %s; give each model its own diagram and state with --drawio and --sync-state (the intended unit is one model per directory), or delete the state file to start over",
+		statePath, state.ModelFile, filepath.Base(modelPath))
 }
 
 // LoadState reads a SyncState from the given path.
@@ -204,6 +217,7 @@ func BuildState(m *model.BausteinsichtModel, doc *drawio.Document, modelPath, dr
 
 	return &SyncState{
 		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+		ModelFile:        filepath.Base(modelPath),
 		ModelHash:        modelHash,
 		DrawioHash:       drawioHash,
 		Elements:         elements,

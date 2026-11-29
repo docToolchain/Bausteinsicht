@@ -210,7 +210,7 @@ func TestWatchSyncCycleTakesTheModelLock(t *testing.T) {
 		t.Skipf("symbolic links are not available: %v", err)
 	}
 
-	doSync("architecture.jsonc", modelPath, drawioPath, "", false, "")
+	doSync("architecture.jsonc", modelPath, drawioPath, statePath, "", false, "")
 
 	if read(drawioPath) != drawioBefore {
 		t.Error("the diagram was written although the lock could not be taken")

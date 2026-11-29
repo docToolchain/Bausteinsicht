@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path/filepath"
 
 	"github.com/docToolchain/Bausteinsicht/internal/drawio"
 	"github.com/docToolchain/Bausteinsicht/internal/model"
@@ -30,6 +29,7 @@ func newRenameCmd() *cobra.Command {
 	}
 	cmd.Flags().String("id", "", "Element to rename (dot notation, e.g. shop.web)")
 	cmd.Flags().String("to", "", "New key of the element (its new last path segment, no dots)")
+	addSyncPathFlags(cmd, true)
 	addDryRunFlag(cmd)
 	_ = cmd.MarkFlagRequired("id")
 	_ = cmd.MarkFlagRequired("to")
@@ -48,11 +48,23 @@ func migrateRenamedCells(cmd *cobra.Command, modelPath string, changes []model.C
 		return
 	}
 	oldID, newID := changes[0].From, changes[0].To
-	dir := filepath.Dir(modelPath)
-	drawioPath := filepath.Join(dir, "architecture.drawio")
-	statePath := filepath.Join(dir, ".bausteinsicht-sync")
 	warn := func(err error) {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "note: the draw.io file was not migrated (%v); the next sync re-creates the cells of %s\n", err, newID)
+	}
+	drawioPath, statePath, err := resolveSyncPaths(cmd, modelPath)
+	if err != nil {
+		warn(err)
+		return
+	}
+	// A state of another model is checked before anything is written.
+	state, err := bsync.LoadState(statePath)
+	if err != nil {
+		warn(err)
+		return
+	}
+	if err := bsync.CheckStateOwner(state, statePath, modelPath); err != nil {
+		warn(err)
+		return
 	}
 
 	doc, err := drawio.LoadDocument(drawioPath)
@@ -65,11 +77,6 @@ func migrateRenamedCells(cmd *cobra.Command, modelPath string, changes []model.C
 	}
 	cells := doc.RenameElement(oldID, newID)
 	if err := drawio.SaveDocument(drawioPath, doc); err != nil {
-		warn(err)
-		return
-	}
-	state, err := bsync.LoadState(statePath)
-	if err != nil {
 		warn(err)
 		return
 	}

@@ -116,6 +116,41 @@ func resolveModelPath(modelPath string) (string, error) {
 	return detected, nil
 }
 
+// addSyncPathFlags adds --drawio, and with withState --sync-state, to a command
+// that works on the diagram (and the sync state) of a model. Both default to the
+// files next to the model (#650).
+func addSyncPathFlags(cmd *cobra.Command, withState bool) {
+	cmd.Flags().String("drawio", "", "Diagram file (default: "+defaultDrawioFile+" next to the model)")
+	if withState {
+		cmd.Flags().String("sync-state", "", "Sync state file (default: "+defaultSyncState+" next to the model)")
+	}
+}
+
+// resolveSyncPaths returns the diagram and the sync state of a model: the value
+// of --drawio and --sync-state, or the default file next to the model. A path
+// given by flag is a written file and must not contain "..". One model per
+// directory is the unit of work; the flags are for a directory with more models
+// or for another layout (#650).
+func resolveSyncPaths(cmd *cobra.Command, modelPath string) (drawioPath, statePath string, err error) {
+	dir := filepath.Dir(modelPath)
+	drawioPath, _ = cmd.Flags().GetString("drawio")
+	statePath, _ = cmd.Flags().GetString("sync-state")
+	for _, p := range []string{drawioPath, statePath} {
+		if p != "" {
+			if err := validatePathContainment(p); err != nil {
+				return "", "", exitWithCode(err, 2)
+			}
+		}
+	}
+	if drawioPath == "" {
+		drawioPath = filepath.Join(dir, defaultDrawioFile)
+	}
+	if statePath == "" {
+		statePath = filepath.Join(dir, defaultSyncState)
+	}
+	return drawioPath, statePath, nil
+}
+
 // ExecuteRoot runs the root command and writes errors in the appropriate format
 // (JSON or plain text) to the command's error writer.
 func ExecuteRoot(cmd *cobra.Command) error {
