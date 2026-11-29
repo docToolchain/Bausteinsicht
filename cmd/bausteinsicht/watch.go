@@ -35,12 +35,9 @@ func runWatch(cmd *cobra.Command, _ []string) error {
 	mermaidOutput, _ := cmd.Flags().GetString("mermaid-output")
 
 	// Auto-detect model file.
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return err
 	}
 
 	// Derive drawio path from model path.
@@ -57,8 +54,6 @@ func runWatch(cmd *cobra.Command, _ []string) error {
 
 	absModel, _ := filepath.Abs(modelPath)
 	absDrawio, _ := filepath.Abs(drawioPath)
-
-	var err error
 
 	fmt.Printf("Watching %s and %s...\n", modelPath, drawioPath)
 

@@ -39,12 +39,9 @@ func runAddRelationship(cmd *cobra.Command, args []string) error {
 	technology, _ := cmd.Flags().GetString("technology")
 	description, _ := cmd.Flags().GetString("description")
 
-	if modelPath == "" {
-		detected, err := model.AutoDetect(".")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("auto-detecting model: %w", err), 2)
-		}
-		modelPath = detected
+	modelPath, err := resolveModelPath(modelPath)
+	if err != nil {
+		return err
 	}
 
 	unlock, err := lockModel(modelPath)

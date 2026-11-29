@@ -76,6 +76,66 @@ func TestCommandsFindTheModelThemselves(t *testing.T) {
 	}
 }
 
+// ownDetectionCommands are the commands that detected the model before #692 with
+// their own copy of the block; #774 moved them to the shared helper.
+var ownDetectionCommands = map[string][]string{
+	"add element":       {"add", "element", "--id", "x", "--kind", "container", "--title", "X"},
+	"add relationship":  {"add", "relationship", "--from", "a", "--to", "b"},
+	"add specification": {"add", "specification", "element", "k", "--notation", "K"},
+	"add view":          {"add", "view", "v"},
+	"update element":    {"update", "element", "--id", "x", "--title", "X"},
+	"export":            {"export"},
+	"export-diagram":    {"export-diagram"},
+	"export-sequence":   {"export-sequence"},
+	"export-table":      {"export-table"},
+	"generate-template": {"generate-template"},
+	"layout":            {"layout"},
+	"sync":              {"sync"},
+	"repl":              {"repl"},
+	"watch":             {"watch"},
+}
+
+// The commands that detected the model themselves print the same message as the
+// ones on the helper: the text of the specification, without a prefix, exit
+// code 2 (#774).
+func TestCommandsWithTheirOwnDetectionPrintTheSpecMessage(t *testing.T) {
+	for name, args := range ownDetectionCommands {
+		t.Run(name+"/none", func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			assertDetectionError(t, args, []string{"no model file found in .", "(looked for *.jsonc)", "use --model to select one"})
+		})
+		t.Run(name+"/two", func(t *testing.T) {
+			dir := t.TempDir()
+			for _, f := range []string{"one.jsonc", "two.jsonc"} {
+				if err := os.WriteFile(filepath.Join(dir, f), templates.SampleModel, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(dir)
+			assertDetectionError(t, args, []string{"multiple .jsonc files in .", "use --model to select one"})
+		})
+	}
+}
+
+func assertDetectionError(t *testing.T, args, want []string) {
+	t.Helper()
+	_, err := executeRootCmd(args...)
+	if err == nil {
+		t.Fatal("expected an error without a unique model file")
+	}
+	if strings.Contains(err.Error(), "auto-detecting model") {
+		t.Errorf("error %q has the prefix of the old copy of the block", err.Error())
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error %q lacks %q", err.Error(), w)
+		}
+	}
+	if code := exitCodeOf(t, err); code != 2 {
+		t.Errorf("exit code %d, want 2", code)
+	}
+}
+
 // savedSnapshotID saves a snapshot of the model (the one in the working
 // directory if model is empty) and returns its ID.
 func savedSnapshotID(t *testing.T, model string) string {

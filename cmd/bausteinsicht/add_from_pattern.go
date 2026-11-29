@@ -59,27 +59,12 @@ func runAddFromPattern(cmd *cobra.Command, args []string) error {
 		)
 	}
 
-	modelPath, err := resolveModelPath(modelPath)
+	// Errors the model has before the pattern is applied do not count against it.
+	modelPath, m, known, unlock, err := lockAndLoadModel(modelPath)
 	if err != nil {
 		return err
 	}
-
-	unlock, err := lockModel(modelPath)
-	if err != nil {
-		return exitWithCode(err, 2)
-	}
 	defer unlock()
-
-	m, err := model.Load(modelPath)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
-	}
-
-	// Errors the model has before the pattern is applied do not count against it.
-	known := make(map[string]bool)
-	for _, e := range model.Validate(m) {
-		known[e.Path+"|"+e.Message] = true
-	}
 
 	// Check if pattern exists
 	pattern, exists := m.Specification.Patterns[patternID]
