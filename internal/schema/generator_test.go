@@ -299,3 +299,39 @@ func TestGenerator_ElementKindC4Enum(t *testing.T) {
 		t.Error("validate must reject a misspelt macro")
 	}
 }
+
+// #806: the schema of the workspace configuration.
+func TestGeneratorWorkspace(t *testing.T) {
+	gen := NewGenerator()
+	s := gen.GenerateWorkspace()
+	if s.Title != "Bausteinsicht Workspace" || s.AdditionalProperties {
+		t.Errorf("title %q, additionalProperties %v", s.Title, s.AdditionalProperties)
+	}
+	for _, key := range []string{"$schema", "workspace", "models", "crossModelRelationships", "views"} {
+		if _, ok := s.Properties[key]; !ok {
+			t.Errorf("property %q is missing", key)
+		}
+	}
+	raw, err := s.ToJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Definitions map[string]struct {
+			Properties map[string]struct {
+				Enum []string `json:"enum"`
+			} `json:"properties"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	got := parsed.Definitions["WorkspaceView"].Properties["layout"].Enum
+	if len(got) != 3 || got[0] != "layered" || got[1] != "grid" || got[2] != "none" {
+		t.Errorf("layout enum = %v", got)
+	}
+	// The model schema is not changed by the new entry point.
+	if m := NewGenerator().Generate(model.BausteinsichtModel{}); m.Title != "Bausteinsicht Model" {
+		t.Errorf("model schema title %q", m.Title)
+	}
+}

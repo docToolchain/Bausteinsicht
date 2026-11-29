@@ -7,7 +7,11 @@ import (
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 )
 
-// validWorkspaceLayouts are the layout values a view may have (see model.View).
+// Layouts are the layout values a workspace view may name (see model.View); the
+// JSON Schema of the configuration lists them (#806).
+var Layouts = []string{"layered", "grid", "none"}
+
+// validWorkspaceLayouts are the layout values a view may have; empty means the default.
 var validWorkspaceLayouts = map[string]bool{"": true, "layered": true, "grid": true, "none": true}
 
 // applyWorkspaceViews adds the workspace views of cfg to merged as ordinary
