@@ -146,55 +146,63 @@ func newOverlayListCmd() *cobra.Command {
 		Short: "List available metrics in file",
 		Long:  "List the metrics of a metrics file with their range and the number of elements. Metrics file: " + overlay.FormatHint + ".",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			metricsPath := args[0]
+		RunE:  runOverlayList,
+	}
+}
 
-			mf, err := overlay.LoadMetricsFile(metricsPath)
-			if err != nil {
-				return exitWithCode(fmt.Errorf("loading metrics: %w", err), 2)
-			}
+func runOverlayList(cmd *cobra.Command, args []string) error {
+	mf, err := overlay.LoadMetricsFile(args[0])
+	if err != nil {
+		return exitWithCode(fmt.Errorf("loading metrics: %w", err), 2)
+	}
 
-			summaries := overlay.Summaries(mf)
-			format, _ := cmd.Flags().GetString("format")
-			if format == "json" {
-				type metricJSON struct {
-					Name        string  `json:"name"`
-					Description string  `json:"description,omitempty"`
-					Min         float64 `json:"min"`
-					Max         float64 `json:"max"`
-					Elements    int     `json:"elements"`
-				}
-				metrics := make([]metricJSON, 0, len(summaries))
-				for _, s := range summaries {
-					metrics = append(metrics, metricJSON{s.Name, s.Description, s.Min, s.Max, s.Elements})
-				}
-				out, _ := json.Marshal(map[string]interface{}{
-					"source":              mf.Meta.Source,
-					"generated":           mf.Meta.Generated,
-					"metric_descriptions": mf.Meta.MetricDescriptions,
-					"element_count":       len(mf.Metrics),
-					"metrics":             metrics,
-				})
-				_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(out))
-			} else {
-				header := "📊 Metrics"
-				if mf.Meta.Source != "" {
-					header += " from: " + mf.Meta.Source
-				}
-				if mf.Meta.Generated != "" {
-					header += " (" + mf.Meta.Generated + ")"
-				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\nAvailable metrics (%d elements):\n", header, len(mf.Metrics))
-				for _, s := range summaries {
-					line := fmt.Sprintf("  • %s: min %g, max %g (%d elements)", s.Name, s.Min, s.Max, s.Elements)
-					if s.Description != "" {
-						line += " — " + s.Description
-					}
-					_, _ = fmt.Fprintln(cmd.OutOrStdout(), line)
-				}
-			}
-			return nil
-		},
+	summaries := overlay.Summaries(mf)
+	format, _ := cmd.Flags().GetString("format")
+	if format == "json" {
+		printOverlayListJSON(cmd, mf, summaries)
+	} else {
+		printOverlayListText(cmd, mf, summaries)
+	}
+	return nil
+}
+
+func printOverlayListJSON(cmd *cobra.Command, mf *overlay.MetricsFile, summaries []overlay.MetricSummary) {
+	type metricJSON struct {
+		Name        string  `json:"name"`
+		Description string  `json:"description,omitempty"`
+		Min         float64 `json:"min"`
+		Max         float64 `json:"max"`
+		Elements    int     `json:"elements"`
+	}
+	metrics := make([]metricJSON, 0, len(summaries))
+	for _, s := range summaries {
+		metrics = append(metrics, metricJSON{s.Name, s.Description, s.Min, s.Max, s.Elements})
+	}
+	out, _ := json.Marshal(map[string]interface{}{
+		"source":              mf.Meta.Source,
+		"generated":           mf.Meta.Generated,
+		"metric_descriptions": mf.Meta.MetricDescriptions,
+		"element_count":       len(mf.Metrics),
+		"metrics":             metrics,
+	})
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(out))
+}
+
+func printOverlayListText(cmd *cobra.Command, mf *overlay.MetricsFile, summaries []overlay.MetricSummary) {
+	header := "📊 Metrics"
+	if mf.Meta.Source != "" {
+		header += " from: " + mf.Meta.Source
+	}
+	if mf.Meta.Generated != "" {
+		header += " (" + mf.Meta.Generated + ")"
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\nAvailable metrics (%d elements):\n", header, len(mf.Metrics))
+	for _, s := range summaries {
+		line := fmt.Sprintf("  • %s: min %g, max %g (%d elements)", s.Name, s.Min, s.Max, s.Elements)
+		if s.Description != "" {
+			line += " — " + s.Description
+		}
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), line)
 	}
 }
 
