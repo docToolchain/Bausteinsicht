@@ -46,11 +46,12 @@ jobs:
         run: |
           mkdir -p /tmp/benchmarks
           git worktree add /tmp/base "origin/${{ github.base_ref }}"
+          read -ra flags <<< "$BENCH_FLAGS"
           : > /tmp/benchmarks/base.txt
           : > /tmp/benchmarks/new.txt
-          for round in 1 2 3; do
-            (cd /tmp/base && go test ./internal/benchmarks $BENCH_FLAGS) >> /tmp/benchmarks/base.txt
-            go test ./internal/benchmarks $BENCH_FLAGS >> /tmp/benchmarks/new.txt
+          for _ in 1 2 3; do
+            (cd /tmp/base && go test ./internal/benchmarks "${flags[@]}") >> /tmp/benchmarks/base.txt
+            go test ./internal/benchmarks "${flags[@]}" >> /tmp/benchmarks/new.txt
           done
 
       - name: Compare benchmarks (base vs PR)
@@ -65,8 +66,9 @@ jobs:
         if: github.event_name == 'push'
         run: |
           mkdir -p /tmp/benchmarks
-          for round in 1 2 3; do
-            go test ./internal/benchmarks $BENCH_FLAGS >> /tmp/benchmarks/main.txt
+          read -ra flags <<< "$BENCH_FLAGS"
+          for _ in 1 2 3; do
+            go test ./internal/benchmarks "${flags[@]}" >> /tmp/benchmarks/main.txt
           done
 
       - name: Keep the benchmark results
