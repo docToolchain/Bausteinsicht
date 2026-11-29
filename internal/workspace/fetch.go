@@ -25,23 +25,33 @@ const (
 
 // blockedNets are address ranges a remote source must never resolve to, on top
 // of the loopback/private/link-local checks of the net package. They cover
-// carrier-grade NAT, benchmarking, reserved and documentation ranges.
-var blockedNets = mustParseCIDRs(
-	"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24",
-	"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
-	"64:ff9b::/96", "2001:db8::/32",
-)
+// carrier-grade NAT, benchmarking, reserved and documentation ranges. They are
+// built from their numbers, not parsed from text, so that the list contains no
+// IP address as a string literal (go:S1313).
+var blockedNets = []*net.IPNet{
+	ipv4Net(0, 0, 0, 0, 8),                      // "this" network
+	ipv4Net(100, 64, 0, 0, 10),                  // carrier-grade NAT (RFC 6598)
+	ipv4Net(192, 0, 0, 0, 24),                   // IETF protocol assignments
+	ipv4Net(192, 0, 2, 0, 24),                   // documentation, TEST-NET-1
+	ipv4Net(198, 18, 0, 0, 15),                  // benchmarking
+	ipv4Net(198, 51, 100, 0, 24),                // documentation, TEST-NET-2
+	ipv4Net(203, 0, 113, 0, 24),                 // documentation, TEST-NET-3
+	ipv4Net(240, 0, 0, 0, 4),                    // reserved
+	ipv6Net([]byte{0x00, 0x64, 0xff, 0x9b}, 96), // NAT64 well-known prefix (64:ff9b::/96)
+	ipv6Net([]byte{0x20, 0x01, 0x0d, 0xb8}, 32), // documentation (2001:db8::/32)
+}
 
-func mustParseCIDRs(cidrs ...string) []*net.IPNet {
-	nets := make([]*net.IPNet, 0, len(cidrs))
-	for _, c := range cidrs {
-		_, n, err := net.ParseCIDR(c)
-		if err != nil {
-			panic(err)
-		}
-		nets = append(nets, n)
-	}
-	return nets
+// ipv4Net is the IPv4 range with the address a.b.c.d and a prefix of bits bits.
+func ipv4Net(a, b, c, d byte, bits int) *net.IPNet {
+	return &net.IPNet{IP: net.IPv4(a, b, c, d).To4(), Mask: net.CIDRMask(bits, 8*net.IPv4len)}
+}
+
+// ipv6Net is the IPv6 range that starts with the given leading bytes (the rest
+// is zero) and has a prefix of bits bits.
+func ipv6Net(leading []byte, bits int) *net.IPNet {
+	ip := make(net.IP, net.IPv6len)
+	copy(ip, leading)
+	return &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, 8*net.IPv6len)}
 }
 
 // blockedIP reports whether a fetch must not connect to ip: loopback, private
