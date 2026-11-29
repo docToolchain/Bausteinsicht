@@ -12,6 +12,8 @@ ifndef::imagesdir[:imagesdir: ../../images]
 
 The model file has three main sections. Understand them once and the rest of the tool falls into place.
 
+The link:../manual/glossary.html[glossary] explains the words used here (kind, notation, view, scope, and the three meanings of "container").
+
 == The three sections of architecture.jsonc
 
 [source,jsonc]

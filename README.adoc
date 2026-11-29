@@ -33,7 +33,7 @@ bausteinsicht sync     # generates architecture.drawio from it
 
 Open `architecture.drawio` in draw.io. Change a title in `architecture.jsonc` and run `bausteinsicht sync` again, or change one in draw.io and run it again: the change reaches the other side. `bausteinsicht watch` does this automatically on every save.
 
-Next: the link:src/docs/tutorial/01_getting_started.adoc[Getting Started tutorial], or link:src/docs/manual/start-here.adoc[Start here] for the order in which to read the documentation.
+Next: the link:src/docs/tutorial/01_getting_started.adoc[Getting Started tutorial], or link:src/docs/manual/start-here.adoc[Start here] for the order in which to read the documentation. New words (kind, view, sync state, ...) are in the link:src/docs/manual/glossary.adoc[glossary], what sync does with a change on each side is in link:src/docs/manual/how-sync-works.adoc[How sync works], and when something does not work, see link:src/docs/manual/troubleshooting.adoc[Troubleshooting].
 
 == Features
 
@@ -127,6 +127,9 @@ NOTE: `export-diagram` (C4-PlantUML / Mermaid) picks the C4 macro from the eleme
 
 * link:src/docs/manual/start-here.adoc[Start here]: which page to read in which order
 * link:src/docs/manual/installation.adoc[Installation]
+* link:src/docs/manual/glossary.adoc[Glossary]
+* link:src/docs/manual/how-sync-works.adoc[How sync works in 5 minutes]
+* link:src/docs/manual/troubleshooting.adoc[Troubleshooting]
 * link:src/docs/tutorial/01_getting_started.adoc[Getting Started Tutorial]
 * link:src/docs/manual/user-manual.adoc[User Manual]
 * link:src/docs/spec/02_cli_specification.adoc[CLI Specification]

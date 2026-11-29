@@ -26,6 +26,8 @@ That bridge is the point. An LLM can confidently restructure the model — add a
 
 The rest of this tutorial walks that loop end to end — model it, see it in draw.io, arrange it once, then let model and diagram evolve together.
 
+_Words you do not know are in the link:../manual/glossary.html[glossary]. If something does not work, see link:../manual/troubleshooting.html[Troubleshooting]._
+
 == Installation
 
 You need the `bausteinsicht` program and, to look at the diagrams, the free https://www.drawio.com/[draw.io] desktop app. The link:../manual/installation.html[installation page] describes both for Linux, macOS and Windows. Afterwards this must work:

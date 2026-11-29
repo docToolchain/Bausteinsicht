@@ -121,7 +121,10 @@ func TestHowSyncWorks(t *testing.T) {
 		doc := loadDrawio(dir)
 		drawioTitleCell(t, doc, "customer").CreateAttr("value", "Diagram title")
 		saveDrawio(dir, doc)
-		out := runCLI(t, bin, dir, "sync")
+		out, code := runCLIAllowFail(t, bin, dir, "sync")
+		if code != 1 || !strings.Contains(page, "exit code `1`") {
+			t.Errorf("sync exit code %d, want 1 (conflicts resolved), and the page must say so:\n%s", code, out)
+		}
 		if !strings.Contains(strings.ToLower(out), "conflict") {
 			t.Errorf("sync must warn about the conflict:\n%s", out)
 		}
@@ -133,7 +136,7 @@ func TestHowSyncWorks(t *testing.T) {
 	t.Run("element added to the model: a shape with a red dashed border", func(t *testing.T) {
 		dir := newProject()
 		runCLI(t, bin, dir, "add", "element", "--id", "newbox", "--kind", "actor", "--title", "New Box")
-		runCLI(t, bin, dir, "update", "view", "context", "--include", "newbox")
+		runCLI(t, bin, dir, "add", "view", "context", "--include", "newbox")
 		runCLI(t, bin, dir, "sync")
 		data, _ := os.ReadFile(filepath.Join(dir, "architecture.drawio"))
 		if !strings.Contains(string(data), "newbox") || !strings.Contains(string(data), "strokeColor=#FF0000") {
@@ -175,7 +178,7 @@ func TestHowSyncWorks(t *testing.T) {
 // problems a beginner meets first, with the messages the tool really prints.
 func TestTroubleshooting(t *testing.T) {
 	page := readDoc(t, "src/docs/manual/troubleshooting.adoc")
-	order := []string{"command not found", "no model file found", "parsing architecture.jsonc", "draw.io shows nothing", "red dashed border", "Sync hangs"}
+	order := []string{"command not found", "no model file found", "parsing architecture.jsonc", "draw.io shows nothing", "red dashed border", "Sync seems to hang"}
 	last := -1
 	for _, heading := range order {
 		i := strings.Index(page, heading)
@@ -197,12 +200,13 @@ func TestTroubleshooting(t *testing.T) {
 		t.Errorf("the page does not quote the message of a missing model: %q", out)
 	}
 	broken := t.TempDir()
-	if err := os.WriteFile(filepath.Join(broken, "architecture.jsonc"), []byte(`{"model": {,}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(broken, "architecture.jsonc"), []byte(`{"model": {, "a": {}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, _ = runCLIAllowFail(t, bin, broken, "validate")
-	if prefix := strings.SplitN(out, ":", 2)[0]; !strings.Contains(page, prefix) {
-		t.Errorf("the page does not quote the syntax error message start %q", prefix)
+	const syntaxPrefix = "parsing architecture.jsonc: invalid character"
+	if !strings.Contains(out, syntaxPrefix) || !strings.Contains(page, syntaxPrefix) {
+		t.Errorf("the tool says %q, the page must quote %q", out, syntaxPrefix)
 	}
 
 	// One source: the Markdown file at the root only points to the page, and the
