@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
@@ -49,58 +50,45 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("loading model: %w", err), 1)
 	}
 
-	// Validate filter if provided
-	if filter != "" {
-		valid := false
-		for _, status := range model.ValidStatuses {
-			if filter == status {
-				valid = true
-				break
-			}
-		}
-		if !valid {
-			return exitWithCode(
-				fmt.Errorf("invalid status filter %q; valid values: %v", filter, model.ValidStatuses), 1)
-		}
+	if filter != "" && !slices.Contains(model.ValidStatuses, filter) {
+		return exitWithCode(
+			fmt.Errorf("invalid status filter %q; valid values: %v", filter, model.ValidStatuses), 1)
 	}
 
-	// Collect all elements with their status
 	flatElements, err := model.FlattenElements(m)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("flattening model: %w", err), 1)
 	}
+	result := collectStatus(flatElements, filter)
 
+	if format == "json" {
+		return outputStatusJSON(cmd, result)
+	}
+	return outputStatusText(cmd, result)
+}
+
+// collectStatus counts the elements per status (an element without one is
+// "unset") and lists them, by status, then by ID; with a filter, only the
+// elements of that status.
+func collectStatus(flatElements map[string]*model.Element, filter string) statusResult {
 	result := statusResult{
 		Summary:  make(map[string]int),
 		Elements: []statusElement{},
 	}
-
-	// Initialize summary counts
 	for _, status := range model.ValidStatuses {
 		result.Summary[status] = 0
 	}
 	result.Summary["unset"] = 0
 
-	// Process elements
 	for id, elem := range flatElements {
 		status := elem.Status
 		if status == "" {
 			status = "unset"
 		}
-
-		// Apply filter
 		if filter != "" && status != filter {
 			continue
 		}
-
-		// Count
-		if status != "unset" {
-			result.Summary[status]++
-		} else {
-			result.Summary["unset"]++
-		}
-
-		// Collect element
+		result.Summary[status]++
 		result.Elements = append(result.Elements, statusElement{
 			ID:     id,
 			Kind:   elem.Kind,
@@ -109,18 +97,13 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		})
 	}
 
-	// Sort by status, then by ID
 	sort.Slice(result.Elements, func(i, j int) bool {
 		if result.Elements[i].Status != result.Elements[j].Status {
 			return result.Elements[i].Status < result.Elements[j].Status
 		}
 		return result.Elements[i].ID < result.Elements[j].ID
 	})
-
-	if format == "json" {
-		return outputStatusJSON(cmd, result)
-	}
-	return outputStatusText(cmd, result)
+	return result
 }
 
 func outputStatusJSON(cmd *cobra.Command, result statusResult) error {

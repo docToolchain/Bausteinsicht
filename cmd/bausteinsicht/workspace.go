@@ -213,10 +213,8 @@ func runWorkspaceValidate(cmd *cobra.Command, configPath string) error {
 
 	// Validate each model individually
 	for _, lm := range loaded {
-		if errs := model.Validate(lm.Model); len(errs) > 0 {
-			for _, e := range errs {
-				validationErrs = append(validationErrs, fmt.Errorf("%s: %v", lm.Ref.ID, e))
-			}
+		for _, e := range model.Validate(lm.Model) {
+			validationErrs = append(validationErrs, fmt.Errorf("%s: %v", lm.Ref.ID, e))
 		}
 	}
 
@@ -224,27 +222,12 @@ func runWorkspaceValidate(cmd *cobra.Command, configPath string) error {
 	// relationships and workspace views (#227).
 	validationErrs = append(validationErrs, workspace.ValidateWorkspace(cfg, loaded)...)
 
+	format, _ := cmd.Flags().GetString(flagFormat)
 	if len(validationErrs) > 0 {
-		format, _ := cmd.Flags().GetString(flagFormat)
-		if format == formatJSON {
-			var errMsgs []string
-			for _, e := range validationErrs {
-				errMsgs = append(errMsgs, e.Error())
-			}
-			out, _ := json.Marshal(map[string]interface{}{
-				"valid":  false,
-				"errors": errMsgs,
-			})
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(out))
-		} else {
-			for _, e := range validationErrs {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), e.Error())
-			}
-		}
+		printWorkspaceErrors(cmd, format, validationErrs)
 		return exitWithCode(fmt.Errorf("validation failed"), 2)
 	}
 
-	format, _ := cmd.Flags().GetString(flagFormat)
 	if format == formatJSON {
 		out, _ := json.Marshal(map[string]interface{}{
 			"valid":  true,
@@ -254,8 +237,27 @@ func runWorkspaceValidate(cmd *cobra.Command, configPath string) error {
 	} else {
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "✓ Workspace configuration is valid (%d models)\n", len(loaded))
 	}
-
 	return nil
+}
+
+// printWorkspaceErrors reports the validation errors, as JSON on stdout or as
+// lines on stderr.
+func printWorkspaceErrors(cmd *cobra.Command, format string, validationErrs []error) {
+	if format == formatJSON {
+		var errMsgs []string
+		for _, e := range validationErrs {
+			errMsgs = append(errMsgs, e.Error())
+		}
+		out, _ := json.Marshal(map[string]interface{}{
+			"valid":  false,
+			"errors": errMsgs,
+		})
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(out))
+		return
+	}
+	for _, e := range validationErrs {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), e.Error())
+	}
 }
 
 func newWorkspaceListCmd() *cobra.Command {
@@ -277,48 +279,54 @@ func runWorkspaceList(cmd *cobra.Command, configPath string) error {
 	}
 	warnAboutConfig(cmd, cfg, true)
 
+	out := cmd.OutOrStdout()
 	format, _ := cmd.Flags().GetString(flagFormat)
 	if format == formatJSON {
-		out, _ := json.MarshalIndent(cfg, "", "  ")
-		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(out))
+		data, _ := json.MarshalIndent(cfg, "", "  ")
+		_, _ = fmt.Fprintln(out, string(data))
 		return nil
 	}
 
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Workspace: %s\n", cfg.Workspace.Name)
+	_, _ = fmt.Fprintf(out, "Workspace: %s\n", cfg.Workspace.Name)
 	if cfg.Workspace.Description != "" {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Description: %s\n\n", cfg.Workspace.Description)
+		_, _ = fmt.Fprintf(out, "Description: %s\n\n", cfg.Workspace.Description)
 	} else {
-		_, _ = fmt.Fprint(cmd.OutOrStdout(), "\n")
+		_, _ = fmt.Fprint(out, "\n")
 	}
 
-	_, _ = fmt.Fprint(cmd.OutOrStdout(), "Models:\n")
+	_, _ = fmt.Fprint(out, "Models:\n")
 	for i, ref := range cfg.Models {
-		if ref.Source != "" {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %d. ID: %s, Source: %s", i+1, ref.ID, ref.Source)
-		} else {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %d. ID: %s, Path: %s", i+1, ref.ID, ref.Path)
-		}
-		if ref.Prefix != "" {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), ", Prefix: %s", ref.Prefix)
-		}
-		if len(ref.Elements) > 0 {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), ", Elements: %s", strings.Join(ref.Elements, " "))
-		}
-		if ref.Depth > 0 {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), ", Depth: %d", ref.Depth)
-		}
-		_, _ = fmt.Fprint(cmd.OutOrStdout(), "\n")
+		_, _ = fmt.Fprintf(out, "  %d. %s\n", i+1, describeModelRef(ref))
 	}
 
 	if len(cfg.CrossRels) > 0 {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "\nCross-Model Relationships: %d\n", len(cfg.CrossRels))
+		_, _ = fmt.Fprintf(out, "\nCross-Model Relationships: %d\n", len(cfg.CrossRels))
 	}
-
 	if len(cfg.Views) > 0 {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Workspace Views: %d\n", len(cfg.Views))
+		_, _ = fmt.Fprintf(out, "Workspace Views: %d\n", len(cfg.Views))
 	}
-
 	return nil
+}
+
+// describeModelRef is the line of a model of the workspace: ID, source or path,
+// and the prefix, elements and depth if set.
+func describeModelRef(ref workspace.ModelRef) string {
+	var b strings.Builder
+	if ref.Source != "" {
+		fmt.Fprintf(&b, "ID: %s, Source: %s", ref.ID, ref.Source)
+	} else {
+		fmt.Fprintf(&b, "ID: %s, Path: %s", ref.ID, ref.Path)
+	}
+	if ref.Prefix != "" {
+		fmt.Fprintf(&b, ", Prefix: %s", ref.Prefix)
+	}
+	if len(ref.Elements) > 0 {
+		fmt.Fprintf(&b, ", Elements: %s", strings.Join(ref.Elements, " "))
+	}
+	if ref.Depth > 0 {
+		fmt.Fprintf(&b, ", Depth: %d", ref.Depth)
+	}
+	return b.String()
 }
 
 // warnAboutConfig prints what is doubtful in the configuration and does not stop
