@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/docToolchain/Bausteinsicht/internal/drawio"
 	"github.com/docToolchain/Bausteinsicht/internal/layout"
@@ -27,6 +26,7 @@ Pinned elements (with bausteinsicht-pinned=true) are preserved by default.`,
 	cmd.Flags().String("rank-dir", "TB", "Ranking direction: TB (top-to-bottom) or LR (left-to-right)")
 	cmd.Flags().Bool("preserve-pinned", true, "Don't move pinned elements (bausteinsicht-pinned=true)")
 	cmd.Flags().String("view", "", "Lay out only this view (page); default: every page")
+	addSyncPathFlags(cmd, false)
 
 	return cmd
 }
@@ -38,9 +38,12 @@ func runLayout(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// The diagram sits next to the model; the layout itself works on the pages
-	// of the diagram and does not need the model.
-	drawioPath := filepath.Join(filepath.Dir(modelPath), "architecture.drawio")
+	// The diagram sits next to the model unless --drawio says otherwise; the
+	// layout itself works on the pages of the diagram and does not need the model.
+	drawioPath, _, err := resolveSyncPaths(cmd, modelPath)
+	if err != nil {
+		return err
+	}
 	if _, statErr := os.Stat(drawioPath); errors.Is(statErr, fs.ErrNotExist) {
 		return exitWithCode(errNoDiagram(drawioPath), 2)
 	}

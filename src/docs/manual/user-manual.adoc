@@ -55,6 +55,8 @@ bausteinsicht sync
 This creates a sample Online Shop architecture with three views.
 Open `architecture.drawio` in draw.io to see the generated diagrams.
 
+The model, its diagram (`architecture.drawio`) and its sync state (`.bausteinsicht-sync`) form one unit: use **one model per directory**. Several perspectives on one architecture are views (one page per view), not several models. If a directory has to hold more models, give each its own files: `bausteinsicht sync --model a.jsonc --drawio a.drawio --sync-state a.state`. The sync state remembers its model; syncing another model against it fails with a message that names the two flags.
+
 For a detailed walkthrough, see the link:../tutorial/01_getting_started.html[Getting Started Tutorial] or the https://paul-fleischmann.com/en/projekte/bausteinsicht/tutorial/[online tutorial].
 
 === Daily Workflow

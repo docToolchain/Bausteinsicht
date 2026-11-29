@@ -325,6 +325,8 @@ Runs one bidirectional synchronization cycle between the architecture model and 
 * `--relayout` -- Re-apply auto-layout to all view pages, resetting element positions to the layout engine's computed positions. Without this flag, existing element positions are preserved.
 * `--mermaid` -- Also write Mermaid diagrams of the views to a Markdown file after syncing.
 * `--mermaid-output <path>` -- Output file for the Mermaid diagrams (default `architecture.md`). Implies `--mermaid`.
+* `--drawio <path>` -- The diagram of this model (default `architecture.drawio` next to the model, #650).
+* `--sync-state <path>` -- The sync state of this model (default `.bausteinsicht-sync` next to the model, #650).
 
 **Behavior:**
 
@@ -338,10 +340,12 @@ Runs one bidirectional synchronization cycle between the architecture model and 
 * Conflicts are resolved with **model wins** strategy.
 * Model saves preserve JSONC comments and key ordering when possible (patch save), falling back to full save for structural changes.
 
-**Derived file paths:** The draw.io file and sync state file paths are derived from the model file location:
+**Derived file paths:** Unless `--drawio` and `--sync-state` say otherwise, the draw.io file and sync state file paths are derived from the model file location:
 
 * `<model-dir>/architecture.drawio`
 * `<model-dir>/.bausteinsicht-sync`
+
+**One model per directory:** The model, its diagram and its sync state form one unit with these default names; the intended unit of work is one model per directory, and several perspectives on one architecture are views (one page per view, ADR-009), not several models. A directory with more models (`--model a.jsonc`) gives each its own files with `--drawio` and `--sync-state`; otherwise two models would share one diagram and one state. The sync state records the file name of the model it was written for (`model_file`). `sync`, `watch` and `rename` refuse a state that belongs to another model with exit code `2` and a message that names both models and the two flags (`rename` then leaves the diagram untouched and prints its usual note); a state without that field (written by an earlier version) is accepted and gets it at the next save. A path given by flag is a written file and must not contain `..` (exit code `2`) (#650).
 
 **JSON output structure:**
 [source,json]
@@ -395,10 +399,11 @@ Watches the model and draw.io files for changes and automatically runs a sync cy
 
 * `--mermaid` -- Also write Mermaid diagrams of the views to a Markdown file after each sync.
 * `--mermaid-output <path>` -- Output file for the Mermaid diagrams (default `architecture.md`). Implies `--mermaid`.
+* `--drawio <path>`, `--sync-state <path>` -- As for `sync` (#650).
 
 **Behavior:**
 
-* Loads the model path (via `--model` or auto-detection) and derives the draw.io path.
+* Loads the model path (via `--model` or auto-detection) and derives the draw.io path (or takes `--drawio`).
 * Both files must exist before the watcher starts (exit code 2 otherwise).
 * Uses file system notifications with debouncing to detect changes.
 * On each change, runs a full sync cycle (same logic as `bausteinsicht sync`).
@@ -824,6 +829,11 @@ Renames an element and rewrites every reference to it, so that IDs no longer hav
 | Show what would change without saving.
 | No
 | `false`
+
+| `--drawio`, `--sync-state`
+| The diagram and the sync state to migrate, as for `sync` (#650).
+| No
+| next to the model
 |===
 
 **Behavior:**
@@ -884,6 +894,11 @@ Exports draw.io diagram views to image files (PNG or SVG) using the draw.io CLI.
 | Export only a specific view by its key. When omitted, all views are exported.
 | No
 | (all views)
+
+| `--drawio`
+| The diagram to export (#650).
+| No
+| `<model-dir>/architecture.drawio`
 
 | `--output`
 | Output directory for exported files.
@@ -1489,6 +1504,7 @@ Computes a layered layout for every page of the draw.io diagram and writes the e
 | `--rank-dir` | Ranking direction: `TB` (top-to-bottom) or `LR` (left-to-right). | No | `TB`
 | `--preserve-pinned` | Do not move elements marked `bausteinsicht-pinned=true` (and what is nested inside them). | No | `true`
 | `--view` | Lay out only the page of this view. | No | (every page)
+| `--drawio` | The diagram to lay out (#650). | No | `<model-dir>/architecture.drawio`
 |===
 
 **Behavior (#654):**
@@ -1512,9 +1528,9 @@ Loads external metrics (error rate, coverage, …) from a JSON file and overlays
 |===
 | Subcommand | Description
 
-| `apply <metrics-file>` | Apply a metric heatmap (`--metric <key>`, default: the first metric by name; `--output`, default `<model-dir>/architecture.drawio`, i.e. next to the model file).
+| `apply <metrics-file>` | Apply a metric heatmap (`--metric <key>`, default: the first metric by name; `--output` or `--drawio`, default `<model-dir>/architecture.drawio`, i.e. next to the model file).
 | `list <metrics-file>` | List the metrics available in the file, each with its minimum, maximum, number of elements and the description from `meta.metric_descriptions` (JSON: `metrics` list). The header names source and date only if the file has them.
-| `remove` | Remove the overlay and restore original colors (`--output`, same default).
+| `remove` | Remove the overlay and restore original colors (`--output` or `--drawio`, same default).
 |===
 
 **Metrics file:**

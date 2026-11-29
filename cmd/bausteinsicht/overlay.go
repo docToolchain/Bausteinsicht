@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 	"github.com/docToolchain/Bausteinsicht/internal/overlay"
@@ -47,9 +46,9 @@ func newOverlayApplyCmd() *cobra.Command {
 				return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
 			}
 
-			drawioPath := outputPath
-			if drawioPath == "" {
-				drawioPath = filepath.Join(filepath.Dir(modelPath), "architecture.drawio")
+			drawioPath, err := overlayDiagramPath(cmd, modelPath, outputPath)
+			if err != nil {
+				return err
 			}
 
 			mf, err := overlay.LoadMetricsFile(metricsPath)
@@ -92,7 +91,8 @@ func newOverlayApplyCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().String("metric", "", "Metric key to visualize (default: first available)")
-	cmd.Flags().String("output", "", "Output draw.io file (default: architecture.drawio)")
+	cmd.Flags().String("output", "", "Output draw.io file (same as --drawio; default: architecture.drawio next to the model)")
+	addSyncPathFlags(cmd, false)
 	return cmd
 }
 
@@ -113,9 +113,9 @@ func newOverlayRemoveCmd() *cobra.Command {
 				return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
 			}
 
-			drawioPath := outputPath
-			if drawioPath == "" {
-				drawioPath = filepath.Join(filepath.Dir(modelPath), "architecture.drawio")
+			drawioPath, err := overlayDiagramPath(cmd, modelPath, outputPath)
+			if err != nil {
+				return err
 			}
 
 			if err := overlay.Remove(drawioPath); err != nil {
@@ -135,7 +135,8 @@ func newOverlayRemoveCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().String("output", "", "Output draw.io file (default: architecture.drawio)")
+	cmd.Flags().String("output", "", "Output draw.io file (same as --drawio; default: architecture.drawio next to the model)")
+	addSyncPathFlags(cmd, false)
 	return cmd
 }
 
@@ -195,4 +196,14 @@ func newOverlayListCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// overlayDiagramPath is the diagram an overlay is applied to or removed from:
+// --output, or --drawio, or the default next to the model (#650).
+func overlayDiagramPath(cmd *cobra.Command, modelPath, outputPath string) (string, error) {
+	if outputPath != "" {
+		return outputPath, nil
+	}
+	drawioPath, _, err := resolveSyncPaths(cmd, modelPath)
+	return drawioPath, err
 }

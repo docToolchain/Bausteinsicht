@@ -21,6 +21,7 @@ func newExportCmd() *cobra.Command {
 	}
 	cmd.Flags().String("image-format", "png", "Image format: png or svg")
 	cmd.Flags().String("view", "", "Export only this view (by key)")
+	addSyncPathFlags(cmd, false)
 	cmd.Flags().String("output", ".", "Output directory")
 	cmd.Flags().Bool("embed-diagram", false, "Embed draw.io XML source in output")
 	cmd.Flags().Float64("scale", 1.0, "Export scale factor (e.g. 2.0 for retina, 3.0 for print); scale > 1 requires hardware GPU")
@@ -65,9 +66,10 @@ func runExport(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// Derive drawio path from model path.
-	dir := filepath.Dir(modelPath)
-	drawioPath := filepath.Join(dir, "architecture.drawio")
+	drawioPath, _, err := resolveSyncPaths(cmd, modelPath)
+	if err != nil {
+		return err
+	}
 
 	// Load model to get view keys.
 	m, err := model.Load(modelPath)
