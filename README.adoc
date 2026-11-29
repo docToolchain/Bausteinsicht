@@ -10,9 +10,7 @@ image:https://github.com/docToolchain/Bausteinsicht/workflows/Go%20CI/badge.svg[
 
 You describe systems, containers and their relationships in a plain text file (`architecture.jsonc`). Bausteinsicht draws them in https://www.drawio.com/[draw.io], a free diagram editor, and when you move boxes or retitle them there, it writes the change back into the text file. The text is easy to review in git and easy for AI agents to edit; the diagram is easy for people to read.
 
-image::src/docs/images/arc42/architecture-context.svg[How Bausteinsicht fits your workflow: a developer edits the model text file and the draw.io diagram, Bausteinsicht keeps both in sync,width=600]
-
-_The picture shows Bausteinsicht in its environment, not the example below._
+image::src/docs/images/workflow-overview.svg[The workflow: you edit the model text file architecture.jsonc or the draw.io diagram architecture.drawio, and bausteinsicht sync carries every change to the other side; if both changed the same thing, the model wins,width=800]
 
 == Who is this for
 
@@ -27,11 +25,10 @@ You need the program and draw.io: see link:src/docs/manual/installation.adoc[Ins
 [source,bash]
 ----
 mkdir my-architecture && cd my-architecture
-bausteinsicht init     # creates a sample model, architecture.jsonc
-bausteinsicht sync     # generates architecture.drawio from it
+bausteinsicht init     # creates a sample model (architecture.jsonc) and its diagram (architecture.drawio)
 ----
 
-Open `architecture.drawio` in draw.io. Change a title in `architecture.jsonc` and run `bausteinsicht sync` again, or change one in draw.io and run it again: the change reaches the other side. `bausteinsicht watch` does this automatically on every save.
+Open `architecture.drawio` in draw.io. Now change a title in `architecture.jsonc` and run `bausteinsicht sync`, or change one in draw.io and run `bausteinsicht sync`: the change reaches the other side. `bausteinsicht watch` does this automatically on every save.
 
 Next: the link:src/docs/tutorial/01_getting_started.adoc[Getting Started tutorial], or link:src/docs/manual/start-here.adoc[Start here] for the order in which to read the documentation. New words (kind, view, sync state, ...) are in the link:src/docs/manual/glossary.adoc[glossary], what sync does with a change on each side is in link:src/docs/manual/how-sync-works.adoc[How sync works], and when something does not work, see link:src/docs/manual/troubleshooting.adoc[Troubleshooting].
 

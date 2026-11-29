@@ -1,0 +1,32 @@
+@startuml sync-in-six-steps
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam sequenceArrowThickness 1.5
+skinparam sequence {
+  LifeLineBorderColor #888888
+  ParticipantBackgroundColor #DDEBF7
+  ParticipantBorderColor #1168bd
+}
+hide footbox
+
+participant "architecture.jsonc\n(the model)" as M
+participant "bausteinsicht sync" as S #FFFFFF
+participant "architecture.drawio\n(the diagram)" as D
+participant ".bausteinsicht-sync\n(the last state)" as T
+
+M -> S : 1. read the model
+D -> S : 2. read the diagram
+T -> S : 3. read what the last sync saw
+S -> S : 4. find what changed\non each side
+S -> D : 5a. model changed: update the shapes
+S -> M : 5b. diagram changed: update the model
+note over S
+  Both sides changed the same thing?
+  the model wins and sync warns (exit code 1).
+end note
+S -> M : 6. write the model
+S -> D : 6. write the diagram
+S -> T : 6. save the new state
+@enduml
