@@ -59,6 +59,7 @@ func runWorkspaceFetch(cmd *cobra.Command, configPath string, update bool, f *wo
 	if err != nil {
 		return exitWithCode(fmt.Errorf("loading workspace config: %w", err), 2)
 	}
+	warnAboutConfig(cmd, cfg, true)
 	results, err := workspace.Sync(cmd.Context(), cfg, configPath, f, update)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("fetching remote models: %w", err), 2)
@@ -128,6 +129,7 @@ func runWorkspaceMerge(cmd *cobra.Command, configPath, outputPath string, force 
 	if err != nil {
 		return exitWithCode(fmt.Errorf("loading workspace config: %w", err), 2)
 	}
+	warnAboutConfig(cmd, cfg, true)
 
 	if err := checkMergeOutput(cfg, configPath, outputPath, force); err != nil {
 		return exitWithCode(err, 2)
@@ -192,14 +194,24 @@ func runWorkspaceValidate(cmd *cobra.Command, configPath string) error {
 		return exitWithCode(fmt.Errorf("loading workspace config: %w", err), 2)
 	}
 
+	// Unknown keys are errors here: a typo such as "depthh" would import more
+	// than the user asked for (#805).
+	warnAboutConfig(cmd, cfg, false)
+	var validationErrs []error
+	for _, k := range cfg.UnknownKeys {
+		validationErrs = append(validationErrs, fmt.Errorf("workspace configuration: unknown key %s", k))
+	}
+
 	baseDir := filepath.Dir(configPath)
 	loaded, err := workspace.LoadModels(cfg, baseDir)
 	if err != nil {
+		for _, e := range validationErrs {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), e.Error())
+		}
 		return exitWithCode(fmt.Errorf("loading models: %w", err), 2)
 	}
 
 	// Validate each model individually
-	var validationErrs []error
 	for _, lm := range loaded {
 		if errs := model.Validate(lm.Model); len(errs) > 0 {
 			for _, e := range errs {
@@ -263,6 +275,7 @@ func runWorkspaceList(cmd *cobra.Command, configPath string) error {
 	if err != nil {
 		return exitWithCode(fmt.Errorf("loading workspace config: %w", err), 2)
 	}
+	warnAboutConfig(cmd, cfg, true)
 
 	format, _ := cmd.Flags().GetString(flagFormat)
 	if format == formatJSON {
@@ -306,4 +319,18 @@ func runWorkspaceList(cmd *cobra.Command, configPath string) error {
 	}
 
 	return nil
+}
+
+// warnAboutConfig prints what is doubtful in the configuration and does not stop
+// the command: keys that no field has (only with unknownKeysToo; "validate"
+// reports them as errors itself) and remote sources that look like a branch (#805).
+func warnAboutConfig(cmd *cobra.Command, cfg *workspace.Config, unknownKeysToo bool) {
+	if unknownKeysToo {
+		for _, k := range cfg.UnknownKeys {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: workspace configuration: unknown key %s\n", k)
+		}
+	}
+	for _, w := range workspace.SourceWarnings(cfg) {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
+	}
 }

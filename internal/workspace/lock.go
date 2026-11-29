@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -157,6 +158,34 @@ func ValidateSources(cfg *Config) []error {
 		}
 	}
 	return problems
+}
+
+// branchSegments are the path segments that name a branch, not a tag or commit.
+var branchSegments = map[string]bool{"main": true, "master": true, "head": true, "trunk": true, "develop": true, "dev": true}
+
+// SourceWarnings returns one warning for each remote source whose URL looks like
+// a branch: the URL is then not pinned by a tag or commit. The hash in
+// bausteinsicht.lock is the pin, so a changed file is still an error, but a tag
+// or commit in the URL is the recommended form (#805).
+func SourceWarnings(cfg *Config) []string {
+	var warns []string
+	for _, ref := range cfg.Models {
+		if ref.Source == "" {
+			continue
+		}
+		u, err := url.Parse(ref.Source)
+		if err != nil {
+			continue
+		}
+		segments := strings.Split(strings.Trim(u.Path, "/"), "/")
+		for i, seg := range segments {
+			if branchSegments[strings.ToLower(seg)] || (seg == "heads" && i > 0 && segments[i-1] == "refs") {
+				warns = append(warns, fmt.Sprintf("model %q: the source %s is not pinned by a tag or commit (%q looks like a branch); the hash in %s is the pin, but a tag or commit in the URL is recommended", ref.ID, ref.Source, seg, LockFileName))
+				break
+			}
+		}
+	}
+	return warns
 }
 
 func validateSource(ref ModelRef, allowed map[string]bool) error {
