@@ -25,7 +25,7 @@ Pinned elements (with bausteinsicht-pinned=true) are preserved by default.`,
 	cmd.Flags().String("algorithm", "hierarchical", "Layout algorithm: hierarchical (currently only option)")
 	cmd.Flags().String("rank-dir", "TB", "Ranking direction: TB (top-to-bottom) or LR (left-to-right)")
 	cmd.Flags().Bool("preserve-pinned", true, "Don't move pinned elements (bausteinsicht-pinned=true)")
-	cmd.Flags().String("view", "", "Lay out only this view (page); default: every page")
+	cmd.Flags().String("view", "", "Lay out only the page of this view (its key); default: every page")
 	addSyncPathFlags(cmd, false)
 
 	return cmd
