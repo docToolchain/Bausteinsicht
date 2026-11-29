@@ -155,3 +155,44 @@ func TestFormatView_ElementsSorted(t *testing.T) {
 		t.Error("expected elements to be sorted (API before Database)")
 	}
 }
+
+func TestCollectRows(t *testing.T) {
+	m := testModel()
+
+	all, err := CollectRows(m, "", false)
+	if err != nil || len(all) == 0 {
+		t.Fatalf("all views: %v %v", all, err)
+	}
+	one, err := CollectRows(m, "context", false)
+	if err != nil || len(one) != 2 {
+		t.Errorf("one view has user and shop: %v %v", one, err)
+	}
+	if _, err := CollectRows(m, "nope", false); err == nil || !strings.Contains(err.Error(), `view "nope" not found`) {
+		t.Errorf("an unknown view: %v", err)
+	}
+
+	// Combined: every element once, sorted by ID, though both views have user.
+	combined, err := CollectRows(m, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for i, r := range combined {
+		seen[r.ID]++
+		if i > 0 && combined[i-1].ID > r.ID {
+			t.Errorf("rows are sorted by ID: %v", combined)
+		}
+	}
+	if seen["user"] != 1 || seen["shop"] != 1 || seen["shop.api"] != 1 {
+		t.Errorf("each element once: %v", seen)
+	}
+	if len(all) <= len(combined) {
+		t.Errorf("the plain list repeats elements of several views (%d), the combined one does not (%d)", len(all), len(combined))
+	}
+
+	// A view that cannot be resolved is skipped when combined and an error otherwise.
+	m.Views["broken"] = model.View{Title: "Broken", Include: []string{"nosuch.element"}}
+	if _, err := CollectRows(m, "", true); err != nil {
+		t.Errorf("combined skips what cannot be resolved: %v", err)
+	}
+}

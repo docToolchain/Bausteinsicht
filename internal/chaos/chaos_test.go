@@ -73,3 +73,46 @@ func TestMakeWritable_NotWorldAccessible(t *testing.T) {
 		t.Errorf("expected write to a writable file to succeed, got: %v", err)
 	}
 }
+
+// The helpers are what the tests that inject faults use; this uses each of them once.
+func TestHelpersInjectAndRepairFaults(t *testing.T) {
+	tc := NewTestChaos(t)
+	if tc.TmpDir() == "" {
+		t.Fatal("a temporary directory")
+	}
+
+	path := tc.CreateFileWithContent("sub/dir/model.jsonc", `{"model": {}}`)
+	if !tc.FileExists(path) || tc.ReadFile(path) != `{"model": {}}` {
+		t.Fatal("the file is created with its content, below directories that did not exist")
+	}
+
+	tc.CorruptFilePartial(path, `{"mod`)
+	if got := tc.ReadFile(path); got != `{"mod` {
+		t.Errorf("partial content: %q", got)
+	}
+	tc.CorruptFile(path)
+	if got := tc.ReadFile(path); got != "" {
+		t.Errorf("a corrupted file is empty: %q", got)
+	}
+
+	empty := tc.CreateEmptyFile("empty/a.txt")
+	if !tc.FileExists(empty) || tc.ReadFile(empty) != "" {
+		t.Error("an empty file")
+	}
+
+	if runtime.GOOS != "windows" {
+		tc.MakeReadOnly(path)
+		if err := os.WriteFile(path, []byte("x"), 0o600); err == nil && os.Geteuid() != 0 {
+			t.Error("a read-only file cannot be written")
+		}
+		tc.MakeWritable(path)
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Errorf("a writable file can be written: %v", err)
+		}
+	}
+
+	tc.DeleteFile(path)
+	if tc.FileExists(path) {
+		t.Error("the file is deleted")
+	}
+}
