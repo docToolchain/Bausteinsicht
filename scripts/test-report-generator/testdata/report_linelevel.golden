@@ -1,0 +1,63 @@
+			<div class="chart-section">
+				<h2>🔬 Line-Level Coverage</h2>
+				<div class="file-accordion">
+					<details>
+						<summary class="file-header">
+							<span class="file-name">example.com/m/good/g.go</span>
+							<span class="file-coverage-badge badge-high">90.0%</span>
+						</summary>
+						<div class="code-viewer">
+							<table class="code-table">
+								<tr class="line-covered">
+									<td class="line-num">1</td>
+									<td class="line-code">package good</td>
+								</tr>
+							</table>
+						</div>
+					</details>
+				</div>
+				<div class="file-accordion">
+					<details>
+						<summary class="file-header">
+							<span class="file-name">example.com/m/mid/m.go</span>
+							<span class="file-coverage-badge badge-mid">60.0%</span>
+						</summary>
+						<div class="code-viewer">
+							<table class="code-table">
+								<tr class="line-uncovered">
+									<td class="line-num">1</td>
+									<td class="line-code">package mid</td>
+								</tr>
+							</table>
+						</div>
+					</details>
+				</div>
+				<div class="file-accordion">
+					<details>
+						<summary class="file-header">
+							<span class="file-name">example.com/m/pkg/a.go</span>
+							<span class="file-coverage-badge badge-low">33.3%</span>
+						</summary>
+						<div class="code-viewer">
+							<table class="code-table">
+								<tr class="line-covered">
+									<td class="line-num">1</td>
+									<td class="line-code">package pkg</td>
+								</tr>
+								<tr class="line-covered">
+									<td class="line-num">2</td>
+									<td class="line-code">// &lt;b&gt;</td>
+								</tr>
+								<tr class="line-uncovered">
+									<td class="line-num">3</td>
+									<td class="line-code">func A() {}</td>
+								</tr>
+								<tr class="line-uncovered">
+									<td class="line-num">4</td>
+									<td class="line-code">}</td>
+								</tr>
+							</table>
+						</div>
+					</details>
+				</div>
+			</div>

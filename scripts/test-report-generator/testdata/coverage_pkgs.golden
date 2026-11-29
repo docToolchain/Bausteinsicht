@@ -1,0 +1,16 @@
+{
+  "example.com/m/pkg": {
+    "package": "example.com/m/pkg",
+    "coverage": 66.66666666666667,
+    "stmt_covered": 4,
+    "stmt_total": 6,
+    "is_low_coverage": true
+  },
+  "other.org/x": {
+    "package": "other.org/x",
+    "coverage": 0,
+    "stmt_covered": 0,
+    "stmt_total": 4,
+    "is_low_coverage": true
+  }
+}

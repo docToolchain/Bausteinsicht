@@ -1,0 +1,44 @@
+[
+  {
+    "Type": "improvement",
+    "Metric": "pass_rate",
+    "Change": 5,
+    "Timestamp": "2026-02"
+  },
+  {
+    "Type": "regression",
+    "Metric": "coverage",
+    "Change": -10,
+    "Timestamp": "2026-02"
+  },
+  {
+    "Type": "regression",
+    "Metric": "performance",
+    "Change": 199.99999999999997,
+    "Timestamp": "2026-02"
+  },
+  {
+    "Type": "improvement",
+    "Metric": "pass_rate",
+    "Change": 4,
+    "Timestamp": "2026-03"
+  },
+  {
+    "Type": "improvement",
+    "Metric": "coverage",
+    "Change": 20,
+    "Timestamp": "2026-03"
+  },
+  {
+    "Type": "improvement",
+    "Metric": "performance",
+    "Change": -66.66666666666666,
+    "Timestamp": "2026-03"
+  },
+  {
+    "Type": "improvement",
+    "Metric": "performance",
+    "Change": -50,
+    "Timestamp": "2026-04"
+  }
+]

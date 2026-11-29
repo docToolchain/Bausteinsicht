@@ -1,0 +1,75 @@
+		<div class="chart-section">
+			<h2>🔄 Platform Comparison</h2>
+			<table class="comparison-table">
+				<tr>
+					<th>Platform</th>
+					<th>Total Tests</th>
+					<th>Passed</th>
+					<th>Failed</th>
+					<th>Skipped</th>
+					<th>Pass Rate</th>
+					<th>Duration</th>
+					<th>Coverage</th>
+				</tr>
+				<tr>
+					<td>L Linux</td>
+					<td>4</td>
+					<td>2</td>
+					<td class="highlight-fail">1</td>
+					<td>1</td>
+					<td>50.0%</td>
+					<td>5.25s</td>
+					<td class="highlight-warn">76.7%</td>
+				</tr>
+				<tr>
+					<td>W Windows</td>
+					<td>4</td>
+					<td>2</td>
+					<td class="highlight-fail">1</td>
+					<td>1</td>
+					<td>50.0%</td>
+					<td>5.25s</td>
+					<td class="highlight-warn">76.7%</td>
+				</tr>
+				<tr>
+					<td>M macOS</td>
+					<td>4</td>
+					<td>2</td>
+					<td class="highlight-fail">1</td>
+					<td>1</td>
+					<td>50.0%</td>
+					<td>5.25s</td>
+					<td class="highlight-warn">76.7%</td>
+				</tr>
+			</table>
+		</div>
+		<div class="chart-section">
+			<h2>📦 Package Differences</h2>
+			<p style="font-size: 0.9em; color: #666; margin-bottom: 15px;">Showing packages with test count or failure differences across platforms</p>
+			<table class="comparison-table">
+				<tr>
+					<th>Package</th>
+					<th>L Linux</th>
+					<th>W Windows</th>
+					<th>M macOS</th>
+				</tr>
+				<tr>
+					<td><code>p/a</code></td>
+					<td class="highlight-fail">1 / 2 (✅ 1)</td>
+					<td class="highlight-fail">1 / 3 (✅ 1)</td>
+					<td class="highlight-fail">1 / 2 (✅ 1)</td>
+				</tr>
+				<tr>
+					<td><code>p/b</code></td>
+					<td>0 / 2 (✅ 1)</td>
+					<td style="color: #999;">N/A</td>
+					<td>0 / 2 (✅ 1)</td>
+				</tr>
+				<tr>
+					<td><code>p/new</code></td>
+					<td style="color: #999;">N/A</td>
+					<td style="color: #999;">N/A</td>
+					<td>0 / 1 (✅ 1)</td>
+				</tr>
+			</table>
+		</div>
