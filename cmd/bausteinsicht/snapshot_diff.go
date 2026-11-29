@@ -112,51 +112,47 @@ func diffModels(m1, m2 *model.BausteinsichtModel) *ModelDiff {
 	result := &ModelDiff{
 		ChangedElements: make(map[string][]string),
 	}
+	diffElements(flattenAll(m1.Model), flattenAll(m2.Model), result)
+	diffRelationships(m1, m2, result)
+	return result
+}
 
-	// Flatten elements for easier comparison
-	flat1 := flattenAll(m1.Model)
-	flat2 := flattenAll(m2.Model)
-
-	// Find added and removed elements
+// diffElements finds the elements that were added, removed or changed between
+// two flattened models.
+func diffElements(flat1, flat2 map[string]model.Element, result *ModelDiff) {
 	for id := range flat2 {
 		if _, exists := flat1[id]; !exists {
 			result.AddedElements = append(result.AddedElements, id)
 		}
 	}
-
 	for id := range flat1 {
 		if _, exists := flat2[id]; !exists {
 			result.RemovedElements = append(result.RemovedElements, id)
 		}
 	}
-
-	// Find changed elements
 	for id, elem1 := range flat1 {
 		if elem2, exists := flat2[id]; exists {
-			changes := compareElements(elem1, elem2)
-			if len(changes) > 0 {
+			if changes := compareElements(elem1, elem2); len(changes) > 0 {
 				result.ChangedElements[id] = changes
 			}
 		}
 	}
+}
 
-	// Compare relationships
+// diffRelationships finds the relationships (by from and to) that were added or removed.
+func diffRelationships(m1, m2 *model.BausteinsichtModel, result *ModelDiff) {
 	relMap1 := relationshipMapString(m1.Relationships)
 	relMap2 := relationshipMapString(m2.Relationships)
-
 	for key, rel2 := range relMap2 {
 		if _, exists := relMap1[key]; !exists {
 			result.AddedRelationships = append(result.AddedRelationships, rel2)
 		}
 	}
-
 	for key, rel1 := range relMap1 {
 		if _, exists := relMap2[key]; !exists {
 			result.RemovedRelationships = append(result.RemovedRelationships, rel1)
 		}
 	}
-
-	return result
 }
 
 func flattenAll(elems map[string]model.Element) map[string]model.Element {
@@ -217,55 +213,57 @@ func formatDiffText(diffs *ModelDiff) string {
 	sb.WriteString(strings.Repeat("=", 50))
 	sb.WriteString("\n\n")
 
-	if len(diffs.AddedElements) > 0 {
-		fmt.Fprintf(&sb, "Added Elements (%d):\n", len(diffs.AddedElements))
-		for _, id := range diffs.AddedElements {
-			fmt.Fprintf(&sb, "  + %s\n", id)
-		}
-		sb.WriteString("\n")
-	}
-
-	if len(diffs.RemovedElements) > 0 {
-		fmt.Fprintf(&sb, "Removed Elements (%d):\n", len(diffs.RemovedElements))
-		for _, id := range diffs.RemovedElements {
-			fmt.Fprintf(&sb, "  - %s\n", id)
-		}
-		sb.WriteString("\n")
-	}
-
-	if len(diffs.ChangedElements) > 0 {
-		fmt.Fprintf(&sb, "Changed Elements (%d):\n", len(diffs.ChangedElements))
-		for id, changes := range diffs.ChangedElements {
-			fmt.Fprintf(&sb, "  ~ %s\n", id)
-			for _, change := range changes {
-				fmt.Fprintf(&sb, "      %s\n", change)
-			}
-		}
-		sb.WriteString("\n")
-	}
-
-	if len(diffs.AddedRelationships) > 0 {
-		fmt.Fprintf(&sb, "Added Relationships (%d):\n", len(diffs.AddedRelationships))
-		for _, rel := range diffs.AddedRelationships {
-			fmt.Fprintf(&sb, "  + %s → %s", rel.From, rel.To)
-			if rel.Label != "" {
-				fmt.Fprintf(&sb, " (%s)", rel.Label)
-			}
-			sb.WriteString("\n")
-		}
-		sb.WriteString("\n")
-	}
-
-	if len(diffs.RemovedRelationships) > 0 {
-		fmt.Fprintf(&sb, "Removed Relationships (%d):\n", len(diffs.RemovedRelationships))
-		for _, rel := range diffs.RemovedRelationships {
-			fmt.Fprintf(&sb, "  - %s → %s", rel.From, rel.To)
-			if rel.Label != "" {
-				fmt.Fprintf(&sb, " (%s)", rel.Label)
-			}
-			sb.WriteString("\n")
-		}
-	}
+	writeElementIDs(&sb, "Added Elements", "+", diffs.AddedElements)
+	writeElementIDs(&sb, "Removed Elements", "-", diffs.RemovedElements)
+	writeChangedElementsText(&sb, diffs.ChangedElements)
+	writeRelationshipList(&sb, "Added Relationships", "+", diffs.AddedRelationships, true)
+	writeRelationshipList(&sb, "Removed Relationships", "-", diffs.RemovedRelationships, false)
 
 	return sb.String()
+}
+
+// writeElementIDs writes a titled list of element IDs, if there are any.
+func writeElementIDs(sb *strings.Builder, title, sign string, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "%s (%d):\n", title, len(ids))
+	for _, id := range ids {
+		fmt.Fprintf(sb, "  %s %s\n", sign, id)
+	}
+	sb.WriteString("\n")
+}
+
+// writeChangedElementsText writes the changed elements with what changed.
+func writeChangedElementsText(sb *strings.Builder, changed map[string][]string) {
+	if len(changed) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "Changed Elements (%d):\n", len(changed))
+	for id, changes := range changed {
+		fmt.Fprintf(sb, "  ~ %s\n", id)
+		for _, change := range changes {
+			fmt.Fprintf(sb, "      %s\n", change)
+		}
+	}
+	sb.WriteString("\n")
+}
+
+// writeRelationshipList writes a titled list of relationships, if there are
+// any, followed by a blank line if blankAfter is set.
+func writeRelationshipList(sb *strings.Builder, title, sign string, rels []RelDiff, blankAfter bool) {
+	if len(rels) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "%s (%d):\n", title, len(rels))
+	for _, rel := range rels {
+		fmt.Fprintf(sb, "  %s %s → %s", sign, rel.From, rel.To)
+		if rel.Label != "" {
+			fmt.Fprintf(sb, " (%s)", rel.Label)
+		}
+		sb.WriteString("\n")
+	}
+	if blankAfter {
+		sb.WriteString("\n")
+	}
 }
