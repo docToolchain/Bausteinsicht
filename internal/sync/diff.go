@@ -270,25 +270,23 @@ func onPage(snaps []pageSnapshot, page string) bool {
 // It reads from child text sub-cells first, falling back to HTML label parsing
 // for backward compatibility with older draw.io files.
 func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, cs *ChangeSet) map[string]drawioElemSnapshot {
-	byID := make(map[string][]pageSnapshot)
-	var order []string
+	byID, order := collectPageSnapshots(doc)
+	result := make(map[string]drawioElemSnapshot, len(byID))
+	for _, id := range order {
+		result[id] = chooseElementSnapshot(id, byID[id], last, cs)
+	}
+	return result
+}
+
+// collectPageSnapshots reads every element cell of every page: what each page
+// shows of every element, and the IDs in the order in which they were first seen.
+func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot, order []string) {
+	byID = make(map[string][]pageSnapshot)
 	for _, page := range doc.Pages() {
 		for _, obj := range page.FindAllElements() {
 			id := obj.SelectAttrValue(attrBausteinsichtID, "")
 			if id == "" {
 				continue
-			}
-			// ReadElementFields checks for child text sub-cells first,
-			// then falls back to ParseLabel for backward compat.
-			title, technology, labelDesc := page.ReadElementFields(obj)
-			// Fall back to XML attribute if label doesn't contain technology (#186).
-			if technology == "" {
-				technology = obj.SelectAttrValue(fieldTechnology, "")
-			}
-			tooltipDesc := obj.SelectAttrValue("tooltip", "")
-			description := tooltipDesc
-			if description == "" {
-				description = labelDesc
 			}
 			if _, seen := byID[id]; !seen {
 				order = append(order, id)
@@ -298,40 +296,61 @@ func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, c
 			if onPage(byID[id], page.Name()) {
 				continue
 			}
-			byID[id] = append(byID[id], pageSnapshot{page: page.Name(), snap: drawioElemSnapshot{
-				title:       title,
-				technology:  technology,
-				description: description,
-				kind:        obj.SelectAttrValue("bausteinsicht_kind", ""),
-			}})
+			byID[id] = append(byID[id], pageSnapshot{page: page.Name(), snap: snapshotOfElementCell(page, obj)})
 		}
 	}
+	return byID, order
+}
 
-	result := make(map[string]drawioElemSnapshot, len(byID))
-	for _, id := range order {
-		snaps := byID[id]
-		chosen := snaps[0]
-		if lastElem, ok := last[id]; ok {
-			var edited []pageSnapshot
-			for _, ps := range snaps {
-				if ps.snap.title != lastElem.Title || ps.snap.description != lastElem.Description || ps.snap.technology != lastElem.Technology {
-					edited = append(edited, ps)
-				}
-			}
-			if len(edited) > 0 {
-				chosen = edited[0]
-				for _, other := range edited[1:] {
-					if other.snap.title != chosen.snap.title || other.snap.description != chosen.snap.description || other.snap.technology != chosen.snap.technology {
-						cs.Warnings = append(cs.Warnings, fmt.Sprintf(
-							"Element %q was edited differently on several pages: using the values from page %q, ignoring title %q, description %q, technology %q from page %q",
-							id, chosen.page, other.snap.title, other.snap.description, other.snap.technology, other.page))
-					}
-				}
-			}
-		}
-		result[id] = chosen.snap
+// snapshotOfElementCell reads the title, technology, description and kind that a
+// cell shows.
+func snapshotOfElementCell(page *drawio.Page, obj *etree.Element) drawioElemSnapshot {
+	// ReadElementFields checks for child text sub-cells first,
+	// then falls back to ParseLabel for backward compat.
+	title, technology, labelDesc := page.ReadElementFields(obj)
+	// Fall back to XML attribute if label doesn't contain technology (#186).
+	if technology == "" {
+		technology = obj.SelectAttrValue(fieldTechnology, "")
 	}
-	return result
+	description := obj.SelectAttrValue("tooltip", "")
+	if description == "" {
+		description = labelDesc
+	}
+	return drawioElemSnapshot{
+		title:       title,
+		technology:  technology,
+		description: description,
+		kind:        obj.SelectAttrValue("bausteinsicht_kind", ""),
+	}
+}
+
+// chooseElementSnapshot picks the values of an element that its pages show: the
+// first page whose values differ from the last-synced ones is the edit (a second,
+// different edit is reported in cs), otherwise the first page.
+func chooseElementSnapshot(id string, snaps []pageSnapshot, last map[string]ElementState, cs *ChangeSet) drawioElemSnapshot {
+	chosen := snaps[0]
+	lastElem, ok := last[id]
+	if !ok {
+		return chosen.snap
+	}
+	var edited []pageSnapshot
+	for _, ps := range snaps {
+		if ps.snap.title != lastElem.Title || ps.snap.description != lastElem.Description || ps.snap.technology != lastElem.Technology {
+			edited = append(edited, ps)
+		}
+	}
+	if len(edited) == 0 {
+		return chosen.snap
+	}
+	chosen = edited[0]
+	for _, other := range edited[1:] {
+		if other.snap.title != chosen.snap.title || other.snap.description != chosen.snap.description || other.snap.technology != chosen.snap.technology {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Element %q was edited differently on several pages: using the values from page %q, ignoring title %q, description %q, technology %q from page %q",
+				id, chosen.page, other.snap.title, other.snap.description, other.snap.technology, other.page))
+		}
+	}
+	return chosen.snap
 }
 
 // detectUnmanagedDrawioElements finds shapes in draw.io that have no
@@ -518,57 +537,61 @@ func extractDrawioRelationshipsFor(doc *drawio.Document, last map[string]Relatio
 	for _, page := range doc.Pages() {
 		pageID := page.Name()
 		for _, cell := range page.FindAllConnectors() {
-			fromCell := cell.SelectAttrValue("source", "")
-			toCell := cell.SelectAttrValue("target", "")
-			if fromCell == "" || toCell == "" {
-				continue
-			}
-			// Resolve scoped cell IDs to element IDs.
-			// Fall back to stripping the view prefix from scoped cell IDs
-			// (e.g., "components--onlineshop.db" → "onlineshop.db") when
-			// the element was deleted and is no longer in cellToElem (#166).
-			// For legacy (non-view) documents the raw cell ID is used as-is.
-			from := resolveCellID(fromCell, cellToElem)
-			to := resolveCellID(toCell, cellToElem)
-			// Skip connectors targeting navigation buttons (#205).
-			if strings.HasPrefix(from, navBackPrefix) || strings.HasPrefix(to, navBackPrefix) ||
-				strings.HasPrefix(from, docLinkPrefix) || strings.HasPrefix(to, docLinkPrefix) {
+			from, to, ok := connectorEndpoints(cell, cellToElem)
+			if !ok {
 				continue
 			}
 			// Extract the relationship index from the connector ID.
-			cellID := cell.SelectAttrValue("id", "")
-			index := parseConnectorIndex(cellID)
+			index := parseConnectorIndex(cell.SelectAttrValue("id", ""))
 			key := relKey(from, to, index)
 			label := drawio.CellText(cell)
 			lastRel, inLast := last[key]
 			isEdit := inLast && label != lastRel.Label
-			if existing, exists := result[key]; exists {
-				// If relationship already exists on another page, append this page to the list.
-				// PageIDs is a []string of page names (page.Name()), used later in warnings.
-				existing.PageIDs = append(existing.PageIDs, pageID)
-				switch {
-				case isEdit && !edited[key]:
-					existing.Label = label
-					edited[key] = true
-				case isEdit && edited[key] && label != existing.Label && cs != nil:
-					cs.Warnings = append(cs.Warnings, fmt.Sprintf(
-						"Relationship %q->%q was relabelled differently on several pages: using %q, ignoring %q from page %q",
-						from, to, existing.Label, label, pageID))
-				}
-				result[key] = existing
-			} else {
-				result[key] = RelationshipState{
-					From:    from,
-					To:      to,
-					Index:   index,
-					Label:   label,
-					PageIDs: []string{pageID},
-				}
+			existing, exists := result[key]
+			if !exists {
+				result[key] = RelationshipState{From: from, To: to, Index: index, Label: label, PageIDs: []string{pageID}}
 				edited[key] = isEdit
+				continue
 			}
+			// The relationship exists on another page: append this page to the list
+			// (page names, used later in warnings).
+			existing.PageIDs = append(existing.PageIDs, pageID)
+			switch {
+			case isEdit && !edited[key]:
+				existing.Label = label
+				edited[key] = true
+			case isEdit && edited[key] && label != existing.Label && cs != nil:
+				cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+					"Relationship %q->%q was relabelled differently on several pages: using %q, ignoring %q from page %q",
+					from, to, existing.Label, label, pageID))
+			}
+			result[key] = existing
 		}
 	}
 	return result
+}
+
+// connectorEndpoints resolves the source and target cell IDs of a connector to
+// element IDs. ok is false for a connector with a missing endpoint and for one
+// that is a navigation button or a doc-link icon (#205).
+func connectorEndpoints(cell *etree.Element, cellToElem map[string]string) (from, to string, ok bool) {
+	fromCell := cell.SelectAttrValue("source", "")
+	toCell := cell.SelectAttrValue("target", "")
+	if fromCell == "" || toCell == "" {
+		return "", "", false
+	}
+	// Resolve scoped cell IDs to element IDs.
+	// Fall back to stripping the view prefix from scoped cell IDs
+	// (e.g., "components--onlineshop.db" → "onlineshop.db") when
+	// the element was deleted and is no longer in cellToElem (#166).
+	// For legacy (non-view) documents the raw cell ID is used as-is.
+	from = resolveCellID(fromCell, cellToElem)
+	to = resolveCellID(toCell, cellToElem)
+	if strings.HasPrefix(from, navBackPrefix) || strings.HasPrefix(to, navBackPrefix) ||
+		strings.HasPrefix(from, docLinkPrefix) || strings.HasPrefix(to, docLinkPrefix) {
+		return "", "", false
+	}
+	return from, to, true
 }
 
 // parseConnectorIndex extracts the index from a connector ID of the form
