@@ -274,71 +274,66 @@ var validLayouts = map[string]bool{
 
 func validateViews(m *BausteinsichtModel) []ValidationError {
 	var errs []ValidationError
+	validTagIDs := make(map[string]bool)
+	for _, tag := range m.Specification.Tags {
+		validTagIDs[tag.ID] = true
+	}
 	for id, view := range m.Views {
-		path := "views." + id
-		if view.Title == "" {
-			errs = append(errs, ValidationError{Path: path, Message: msgMissingTitle})
-		}
-		if !validLayouts[view.Layout] {
+		errs = append(errs, validateView(m, "views."+id, view, validTagIDs)...)
+	}
+	return errs
+}
+
+// validateView checks one view: title, layout, doc links, scope, the elements
+// of include and exclude, and the tags of its filters.
+func validateView(m *BausteinsichtModel, path string, view View, validTagIDs map[string]bool) []ValidationError {
+	var errs []ValidationError
+	if view.Title == "" {
+		errs = append(errs, ValidationError{Path: path, Message: msgMissingTitle})
+	}
+	if !validLayouts[view.Layout] {
+		errs = append(errs, ValidationError{
+			Path:    path,
+			Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", or empty)", view.Layout),
+		})
+	}
+	errs = append(errs, validateDocLinks(path+docLinksSuffix, view.DocLinks)...)
+	if view.Scope != "" {
+		if _, err := lookupElement(m, view.Scope); err != nil {
 			errs = append(errs, ValidationError{
 				Path:    path,
-				Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", or empty)", view.Layout),
+				Message: fmt.Sprintf("scope %q does not resolve to an existing element", view.Scope),
 			})
 		}
-		errs = append(errs, validateDocLinks(path+docLinksSuffix, view.DocLinks)...)
-		if view.Scope != "" {
-			if _, err := lookupElement(m, view.Scope); err != nil {
-				errs = append(errs, ValidationError{
-					Path:    path,
-					Message: fmt.Sprintf("scope %q does not resolve to an existing element", view.Scope),
-				})
-			}
-		}
-		for _, entry := range view.Include {
-			if strings.Contains(entry, "*") {
-				continue
-			}
-			if _, err := lookupElement(m, entry); err != nil {
-				errs = append(errs, ValidationError{
-					Path:    path + ".include",
-					Message: fmt.Sprintf("element %q does not exist", entry),
-				})
-			}
-		}
-		for _, entry := range view.Exclude {
-			if strings.Contains(entry, "*") {
-				continue
-			}
-			if _, err := lookupElement(m, entry); err != nil {
-				errs = append(errs, ValidationError{
-					Path:    path + ".exclude",
-					Message: fmt.Sprintf("element %q does not exist", entry),
-				})
-			}
-		}
+	}
+	errs = append(errs, missingViewElements(m, path+".include", view.Include)...)
+	errs = append(errs, missingViewElements(m, path+".exclude", view.Exclude)...)
+	errs = append(errs, undefinedViewTags(path+".filter-tags", view.FilterTags, validTagIDs)...)
+	errs = append(errs, undefinedViewTags(path+".exclude-tags", view.ExcludeTags, validTagIDs)...)
+	return errs
+}
 
-		// Validate filter-tags
-		validTagIDs := make(map[string]bool)
-		for _, tag := range m.Specification.Tags {
-			validTagIDs[tag.ID] = true
+// missingViewElements reports the entries of an include or exclude list that do
+// not name an existing element (patterns with a wildcard are checked at render time).
+func missingViewElements(m *BausteinsichtModel, path string, entries []string) []ValidationError {
+	var errs []ValidationError
+	for _, entry := range entries {
+		if strings.Contains(entry, "*") {
+			continue
 		}
-		for _, tag := range view.FilterTags {
-			if !validTagIDs[tag] {
-				errs = append(errs, ValidationError{
-					Path:    path + ".filter-tags",
-					Message: fmt.Sprintf("tag %q is not defined in specification.tags", tag),
-				})
-			}
+		if _, err := lookupElement(m, entry); err != nil {
+			errs = append(errs, ValidationError{Path: path, Message: fmt.Sprintf("element %q does not exist", entry)})
 		}
+	}
+	return errs
+}
 
-		// Validate exclude-tags
-		for _, tag := range view.ExcludeTags {
-			if !validTagIDs[tag] {
-				errs = append(errs, ValidationError{
-					Path:    path + ".exclude-tags",
-					Message: fmt.Sprintf("tag %q is not defined in specification.tags", tag),
-				})
-			}
+// undefinedViewTags reports the tags of a view filter that specification.tags does not define.
+func undefinedViewTags(path string, tags []string, validTagIDs map[string]bool) []ValidationError {
+	var errs []ValidationError
+	for _, tag := range tags {
+		if !validTagIDs[tag] {
+			errs = append(errs, ValidationError{Path: path, Message: fmt.Sprintf("tag %q is not defined in specification.tags", tag)})
 		}
 	}
 	return errs
@@ -517,18 +512,12 @@ func validateLifecycleStatus(m *BausteinsichtModel) []ValidationWarning {
 		if elem.Status == "" {
 			continue // Status is optional
 		}
+		path := modelPathPrefix + id
 
 		// Validate status value
-		validStatus := false
-		for _, valid := range ValidStatuses {
-			if elem.Status == valid {
-				validStatus = true
-				break
-			}
-		}
-		if !validStatus {
+		if !slices.Contains(ValidStatuses, elem.Status) {
 			warnings = append(warnings, ValidationWarning{
-				Path:    modelPathPrefix + id,
+				Path:    path,
 				Message: fmt.Sprintf("unknown status %q; valid values are: %v", elem.Status, ValidStatuses),
 			})
 			continue
@@ -537,69 +526,74 @@ func validateLifecycleStatus(m *BausteinsichtModel) []ValidationWarning {
 		// Rule: archived elements should not have outgoing relationships
 		if elem.Status == StatusArchived && len(outgoing[id]) > 0 {
 			warnings = append(warnings, ValidationWarning{
-				Path:    modelPathPrefix + id,
+				Path:    path,
 				Message: fmt.Sprintf("archived element has %d outgoing relationships; archived elements should not have active relationships", len(outgoing[id])),
 			})
 		}
 
 		// Rule: deprecated elements should ideally have a successor
-		if elem.Status == StatusDeprecated {
-			hasSuccessor := false
-			for _, target := range outgoing[id] {
-				if targetElem, ok := flatElements[target]; ok && targetElem.Status == StatusDeployed && targetElem.Kind == elem.Kind {
-					hasSuccessor = true
-					break
-				}
-			}
-			if !hasSuccessor {
-				warnings = append(warnings, ValidationWarning{
-					Path:    modelPathPrefix + id,
-					Message: "deprecated element has no deployed successor of the same kind; consider linking to a replacement",
-				})
-			}
+		if elem.Status == StatusDeprecated && !hasDeployedSuccessor(elem, outgoing[id], flatElements) {
+			warnings = append(warnings, ValidationWarning{
+				Path:    path,
+				Message: "deprecated element has no deployed successor of the same kind; consider linking to a replacement",
+			})
 		}
 	}
 
 	return warnings
 }
 
+// hasDeployedSuccessor reports whether one of the targets of a deprecated
+// element is a deployed element of the same kind.
+func hasDeployedSuccessor(elem *Element, targets []string, flatElements map[string]*Element) bool {
+	for _, target := range targets {
+		if targetElem, ok := flatElements[target]; ok && targetElem.Status == StatusDeployed && targetElem.Kind == elem.Kind {
+			return true
+		}
+	}
+	return false
+}
+
 // validatePatterns checks pattern definitions for consistency
 func validatePatterns(m *BausteinsichtModel) []ValidationError {
 	var errs []ValidationError
-
 	for patternID, pattern := range m.Specification.Patterns {
 		path := "specification.patterns." + patternID
+		errs = append(errs, validatePatternElements(m, path, pattern)...)
+		errs = append(errs, validatePatternRelationships(m, path, pattern)...)
+	}
+	return errs
+}
 
-		// Validate all element kinds referenced in the pattern exist
-		for i, elem := range pattern.Elements {
-			elemPath := fmt.Sprintf("%s.elements[%d]", path, i)
-			if elem.Kind == "" {
-				errs = append(errs, ValidationError{
-					Path:    elemPath,
-					Message: "missing required field \"kind\"",
-				})
-			} else if _, exists := m.Specification.Elements[elem.Kind]; !exists {
-				errs = append(errs, ValidationError{
-					Path:    elemPath,
-					Message: fmt.Sprintf("unknown kind %q", elem.Kind),
-				})
-			}
-		}
-
-		// Validate all relationship kinds referenced in the pattern exist
-		for i, rel := range pattern.Relationships {
-			relPath := fmt.Sprintf("%s.relationships[%d]", path, i)
-			if rel.Kind != "" {
-				if _, exists := m.Specification.Relationships[rel.Kind]; !exists {
-					errs = append(errs, ValidationError{
-						Path:    relPath,
-						Message: fmt.Sprintf("unknown relationship kind %q", rel.Kind),
-					})
-				}
-			}
+// validatePatternElements checks that every element of a pattern has a kind and that
+// the kind is defined in the specification.
+func validatePatternElements(m *BausteinsichtModel, path string, pattern PatternDefinition) []ValidationError {
+	var errs []ValidationError
+	for i, elem := range pattern.Elements {
+		elemPath := fmt.Sprintf("%s.elements[%d]", path, i)
+		if elem.Kind == "" {
+			errs = append(errs, ValidationError{Path: elemPath, Message: "missing required field \"kind\""})
+		} else if _, exists := m.Specification.Elements[elem.Kind]; !exists {
+			errs = append(errs, ValidationError{Path: elemPath, Message: fmt.Sprintf("unknown kind %q", elem.Kind)})
 		}
 	}
+	return errs
+}
 
+// validatePatternRelationships checks that the relationship kinds of a pattern exist.
+func validatePatternRelationships(m *BausteinsichtModel, path string, pattern PatternDefinition) []ValidationError {
+	var errs []ValidationError
+	for i, rel := range pattern.Relationships {
+		if rel.Kind == "" {
+			continue
+		}
+		if _, exists := m.Specification.Relationships[rel.Kind]; !exists {
+			errs = append(errs, ValidationError{
+				Path:    fmt.Sprintf("%s.relationships[%d]", path, i),
+				Message: fmt.Sprintf("unknown relationship kind %q", rel.Kind),
+			})
+		}
+	}
 	return errs
 }
 
@@ -742,21 +736,7 @@ func validateConstraints(m *BausteinsichtModel) []ValidationError {
 	var errs []ValidationError
 	seen := make(map[string]bool)
 	for i, c := range m.Constraints {
-		if !IsConstraintRule(c.Rule) {
-			errs = append(errs, ValidationError{
-				Path:    fmt.Sprintf("constraints[%d].rule", i),
-				Message: fmt.Sprintf("unknown constraint rule %q (valid: %s)", c.Rule, strings.Join(ConstraintRules, ", ")),
-			})
-		}
-		if IsConstraintRule(c.Rule) {
-			for _, p := range CheckConstraint(c) {
-				path := fmt.Sprintf("constraints[%d]", i)
-				if p.Field != "" {
-					path += "." + p.Field
-				}
-				errs = append(errs, ValidationError{Path: path, Message: p.Message})
-			}
-		}
+		errs = append(errs, validateConstraintRule(i, c)...)
 		if c.ID == "" {
 			continue
 		}
@@ -767,6 +747,25 @@ func validateConstraints(m *BausteinsichtModel) []ValidationError {
 			})
 		}
 		seen[c.ID] = true
+	}
+	return errs
+}
+
+// validateConstraintRule reports an unknown rule, or what a known rule lacks.
+func validateConstraintRule(i int, c Constraint) []ValidationError {
+	if !IsConstraintRule(c.Rule) {
+		return []ValidationError{{
+			Path:    fmt.Sprintf("constraints[%d].rule", i),
+			Message: fmt.Sprintf("unknown constraint rule %q (valid: %s)", c.Rule, strings.Join(ConstraintRules, ", ")),
+		}}
+	}
+	var errs []ValidationError
+	for _, p := range CheckConstraint(c) {
+		path := fmt.Sprintf("constraints[%d]", i)
+		if p.Field != "" {
+			path += "." + p.Field
+		}
+		errs = append(errs, ValidationError{Path: path, Message: p.Message})
 	}
 	return errs
 }
