@@ -1,0 +1,41 @@
+## 📊 Test Report
+
+### Summary
+| Metric | Value |
+|--------|-------|
+| Total Tests | 4 |
+| ✅ Passed | 2 (50.0%) |
+| ❌ Failed | 1 |
+| ⏭️ Skipped | 1 |
+| ⏱️ Duration | 5.25s |
+| 📦 Coverage | 76.7% |
+
+### Changes from Previous Run
+- Pass Rate: -50.0%
+- Coverage: -13.3%
+- Performance: 73.8% faster ✨
+- New Failures: 1
+
+### By Package
+| Package | Tests | Passed | Failed | Skip | Pass Rate |
+|---------|-------|--------|--------|------|----------|
+| `p/a` | 2 | 1 | 1 | 0 | 50.0% |
+| `p/b` | 2 | 1 | 0 | 1 | 50.0% |
+
+### By Test Type
+| Type | Tests | Passed | Failed | Skip | Pass Rate |
+|------|-------|--------|--------|------|----------|
+| unit | 1 | 1 | 0 | 0 | 100.0% |
+| integration | 2 | 1 | 0 | 1 | 50.0% |
+| regression | 1 | 0 | 1 | 0 | 0.0% |
+
+### ⚠️ Low Coverage Packages (<80%)
+- `example.com/m/pkg`: 40.0% (4/10 statements)
+
+### 🐢 Slowest Tests (Top 5)
+1. `p/b::TestIntegrationDB` — 3.25s
+2. `p/a::TestStaleState` — 1.50s
+3. `p/a::TestOne` — 0.50s
+4. `p/b::TestIntegrationDB` — 3.25s
+5. `p/a::TestStaleState` — 1.50s
+

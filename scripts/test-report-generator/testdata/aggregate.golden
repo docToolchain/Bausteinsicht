@@ -1,0 +1,54 @@
+{
+  "total": 4,
+  "passed": 2,
+  "failed": 1,
+  "skipped": 1,
+  "pass_rate": 50,
+  "total_time_seconds": 5.25,
+  "by_package": {
+    "p/a": {
+      "package": "p/a",
+      "total": 2,
+      "passed": 1,
+      "failed": 1,
+      "skipped": 0,
+      "pass_rate": 50,
+      "total_time_seconds": 2
+    },
+    "p/b": {
+      "package": "p/b",
+      "total": 2,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 1,
+      "pass_rate": 50,
+      "total_time_seconds": 3.25
+    }
+  },
+  "by_type": {
+    "integration": {
+      "type": "integration",
+      "total": 2,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 1,
+      "pass_rate": 50
+    },
+    "regression": {
+      "type": "regression",
+      "total": 1,
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "pass_rate": 0
+    },
+    "unit": {
+      "type": "unit",
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "pass_rate": 100
+    }
+  }
+}
