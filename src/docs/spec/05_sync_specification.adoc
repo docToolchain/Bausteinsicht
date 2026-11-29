@@ -371,8 +371,8 @@ Model-side label and kind changes are applied to view connectors through their p
 
 New elements from forward sync are placed using a simple side-by-side algorithm:
 
-1. Find the bounding box of all existing elements on the page
-2. Place new elements in a row below the existing content
+1. Find the bounding box of everything on the page: the existing elements and also the metadata box, the legend and the doc-link icon row of the view (cells without a `bausteinsicht_id`), so that a new element is never placed on top of an info box (#824)
+2. Place new elements in a row below that content
 3. Use a fixed spacing (40px horizontal gap, 40px below existing)
 4. Set a visual marker on new elements (`strokeColor=#FF0000;dashed=1;`)
 
@@ -709,7 +709,7 @@ Forward sync can add two informational boxes to each view page:
 
 Both are enabled by default and switched off per model via `config.metadata: false` and `config.legend: false` — the gate is `Config.Metadata == nil || *Config.Metadata`, so an unset value means on. The metadata box additionally needs the sync to supply the model path and timestamp, which the normal `sync` / `watch` path always does. The boxes are keyed by `metadata-<viewID>` / `legend-<viewID>` cell IDs and are updated in place on subsequent syncs rather than duplicated.
 
-The boxes sit below the content of the page: when a box is created, its `y` is the bottom of the lowest element plus 80. Later syncs only update the label and do not move the box; `layout` moves the boxes (and the doc-link icon row of the view, which hangs on the metadata box) below the laid-out content (#772, see the `layout` command).
+The boxes sit below the content of the page: when a box is created, its `y` is the bottom of the lowest element plus 80. A new element that is added to a page later is placed below the boxes (see "Placement Strategy for New Elements"), never on top of them (#824). Later syncs only update the label and do not move the box; `layout` moves the boxes (and the doc-link icon row of the view, which hangs on the metadata box) below the laid-out content (#772, see the `layout` command).
 
 The sync time in the metadata box (`Last synced: YYYY-MM-DD HH:MM`) is the time of the last sync that changed the page. A sync that changes nothing on a page leaves the page, and so the diagram file, byte-identical, however much later it runs: the time is neither compared nor rewritten on its own. It is written when the box is created, when the other text of the box changes (title, description, source, repository, author), and when the sync changed anything else on the page (the page is compared before and after, without the metadata box); the summary then counts the page as updated. An idempotent sync therefore prints `Already in sync. No changes.`, does not make a running `watch` run again and leaves no diff in git (#731, #761).
 

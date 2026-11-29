@@ -959,25 +959,13 @@ func countScopeChildren(page *drawio.Page, viewID, scopeID string) int {
 	return count
 }
 
-// computePlacement scans existing elements on a page and returns a placement
+// computePlacement scans the cells of a page and returns a placement
 // state positioned one row below all existing content.
 func computePlacement(page *drawio.Page) placement {
-	maxY := 0.0
-	for _, obj := range page.FindAllElements() {
-		cell := obj.FindElement("mxCell")
-		if cell == nil {
-			continue
-		}
-		geo := cell.FindElement("mxGeometry")
-		if geo == nil {
-			continue
-		}
-		y, _ := strconv.ParseFloat(geo.SelectAttrValue("y", "0"), 64)
-		h, _ := strconv.ParseFloat(geo.SelectAttrValue("height", "0"), 64)
-		if bottom := y + h; bottom > maxY {
-			maxY = bottom
-		}
-	}
+	// Everything on the page counts, not only the elements: the metadata box,
+	// the legend and the doc-link icon row have no bausteinsicht_id and sit
+	// below the content, so a new element would land on them (#824).
+	maxY := computeMaxY(page)
 
 	startY := maxY
 	if maxY > 0 {
