@@ -44,45 +44,51 @@ func walkUnknownFields(val interface{}, t reflect.Type, path string, ws *[]Valid
 	}
 	switch t.Kind() {
 	case reflect.Struct:
-		obj, ok := val.(map[string]interface{})
-		if !ok {
-			return
-		}
-		fields := jsonFields(t)
-		keys := make([]string, 0, len(obj))
-		for k := range obj {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			ft, known := lookupField(fields, k)
-			if !known {
-				*ws = append(*ws, unknownFieldWarning(path, k, fields))
-				continue
-			}
-			walkUnknownFields(obj[k], ft, joinPath(path, k), ws)
-		}
+		walkUnknownStruct(val, t, path, ws)
 	case reflect.Map:
-		obj, ok := val.(map[string]interface{})
-		if !ok {
-			return
-		}
-		keys := make([]string, 0, len(obj))
-		for k := range obj {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			walkUnknownFields(obj[k], t.Elem(), joinPath(path, k), ws)
-		}
+		walkUnknownMap(val, t, path, ws)
 	case reflect.Slice:
-		items, ok := val.([]interface{})
-		if !ok {
-			return
+		walkUnknownSlice(val, t, path, ws)
+	}
+}
+
+// walkUnknownStruct reports the keys of a JSON object that the struct type has
+// no field for, and descends into the ones it has.
+func walkUnknownStruct(val interface{}, t reflect.Type, path string, ws *[]ValidationWarning) {
+	obj, ok := val.(map[string]interface{})
+	if !ok {
+		return
+	}
+	fields := jsonFields(t)
+	for _, k := range sortedKeys(obj) {
+		ft, known := lookupField(fields, k)
+		if !known {
+			*ws = append(*ws, unknownFieldWarning(path, k, fields))
+			continue
 		}
-		for i, item := range items {
-			walkUnknownFields(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i), ws)
-		}
+		walkUnknownFields(obj[k], ft, joinPath(path, k), ws)
+	}
+}
+
+// walkUnknownMap descends into the values of a JSON object that a map holds.
+func walkUnknownMap(val interface{}, t reflect.Type, path string, ws *[]ValidationWarning) {
+	obj, ok := val.(map[string]interface{})
+	if !ok {
+		return
+	}
+	for _, k := range sortedKeys(obj) {
+		walkUnknownFields(obj[k], t.Elem(), joinPath(path, k), ws)
+	}
+}
+
+// walkUnknownSlice descends into the items of a JSON array.
+func walkUnknownSlice(val interface{}, t reflect.Type, path string, ws *[]ValidationWarning) {
+	items, ok := val.([]interface{})
+	if !ok {
+		return
+	}
+	for i, item := range items {
+		walkUnknownFields(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i), ws)
 	}
 }
 

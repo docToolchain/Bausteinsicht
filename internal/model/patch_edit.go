@@ -56,25 +56,37 @@ func childRange(data []byte, start int, seg string) (entry, valStart, valEnd int
 	n := len(data)
 	i := skipWhitespaceAndComments(data, start, n)
 	if idx, isIdx := arrayIndex(seg); isIdx {
-		if i >= n || data[i] != '[' {
-			return 0, 0, 0, fmt.Errorf("segment %s: expected an array", seg)
+		return arrayChildRange(data, i, seg, idx)
+	}
+	return objectChildRange(data, i, seg)
+}
+
+// arrayChildRange finds the element idx of the array that starts at data[i].
+func arrayChildRange(data []byte, i int, seg string, idx int) (entry, valStart, valEnd int, err error) {
+	n := len(data)
+	if i >= n || data[i] != '[' {
+		return 0, 0, 0, fmt.Errorf("segment %s: expected an array", seg)
+	}
+	i++
+	for k := 0; ; k++ {
+		i = skipWhitespaceAndComments(data, i, n)
+		if i >= n || data[i] == ']' {
+			return 0, 0, 0, fmt.Errorf("segment %s: the array has only %d element(s)", seg, k)
 		}
-		i++
-		for k := 0; ; k++ {
-			i = skipWhitespaceAndComments(data, i, n)
-			if i >= n || data[i] == ']' {
-				return 0, 0, 0, fmt.Errorf("segment %s: the array has only %d element(s)", seg, k)
-			}
-			e := skipValue(data, i, n)
-			if k == idx {
-				return i, i, e, nil
-			}
-			i = skipWhitespaceAndComments(data, e, n)
-			if i < n && data[i] == ',' {
-				i++
-			}
+		e := skipValue(data, i, n)
+		if k == idx {
+			return i, i, e, nil
+		}
+		i = skipWhitespaceAndComments(data, e, n)
+		if i < n && data[i] == ',' {
+			i++
 		}
 	}
+}
+
+// objectChildRange finds the member seg of the object that starts at data[i].
+func objectChildRange(data []byte, i int, seg string) (entry, valStart, valEnd int, err error) {
+	n := len(data)
 	if i >= n || data[i] != '{' {
 		return 0, 0, 0, fmt.Errorf("segment %q: expected an object", seg)
 	}
@@ -176,23 +188,7 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 		hadComma = true
 		j++
 	}
-	k := j
-	for k < n && (data[k] == ' ' || data[k] == '\t') {
-		k++
-	}
-	endOfLine := k >= n || data[k] == '\n' || data[k] == '\r' ||
-		(k+1 < n && data[k] == '/' && data[k+1] == '/')
-	if k+1 < n && data[k] == '/' && data[k+1] == '/' {
-		for k < n && data[k] != '\n' {
-			k++
-		}
-	}
-	if k < n && data[k] == '\r' {
-		k++
-	}
-	if k < n && data[k] == '\n' {
-		k++
-	}
+	k, endOfLine := endOfEntryLine(data, j)
 
 	ls := entry
 	for ls > 0 && (data[ls-1] == ' ' || data[ls-1] == '\t') {
@@ -202,19 +198,7 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 
 	var start, end int
 	if ownLines {
-		start, end = ls, k
-		// The comment lines directly above describe the entry.
-		for start > 0 {
-			prev := start - 1 // the '\n' that ends the previous line
-			pl := prev
-			for pl > 0 && data[pl-1] != '\n' {
-				pl--
-			}
-			if !strings.HasPrefix(strings.TrimSpace(string(data[pl:prev])), "//") {
-				break
-			}
-			start = pl
-		}
+		start, end = withCommentLinesAbove(data, ls), k
 	} else {
 		// On a line with other content: remove the entry and its comma only.
 		start, end = entry, j
@@ -230,6 +214,48 @@ func RemoveEntry(data []byte, path []string) ([]byte, error) {
 	}
 	// The removed entry was the last: the entry before it must lose its comma.
 	return dropPreviousComma(out, start)
+}
+
+// endOfEntryLine skips, from offset j (after the entry's comma), spaces, an
+// optional // comment and the line break. It returns the offset after the line
+// break and whether nothing but a comment followed on the line.
+func endOfEntryLine(data []byte, j int) (after int, endOfLine bool) {
+	n := len(data)
+	k := j
+	for k < n && (data[k] == ' ' || data[k] == '\t') {
+		k++
+	}
+	endOfLine = k >= n || data[k] == '\n' || data[k] == '\r' ||
+		(k+1 < n && data[k] == '/' && data[k+1] == '/')
+	if k+1 < n && data[k] == '/' && data[k+1] == '/' {
+		for k < n && data[k] != '\n' {
+			k++
+		}
+	}
+	if k < n && data[k] == '\r' {
+		k++
+	}
+	if k < n && data[k] == '\n' {
+		k++
+	}
+	return k, endOfLine
+}
+
+// withCommentLinesAbove moves the start of a removal up over the comment lines
+// that sit directly above it: they describe the entry.
+func withCommentLinesAbove(data []byte, start int) int {
+	for start > 0 {
+		prev := start - 1 // the '\n' that ends the previous line
+		pl := prev
+		for pl > 0 && data[pl-1] != '\n' {
+			pl--
+		}
+		if !strings.HasPrefix(strings.TrimSpace(string(data[pl:prev])), "//") {
+			break
+		}
+		start = pl
+	}
+	return start
 }
 
 // dropPreviousComma removes the comma that ends the last entry before offset
