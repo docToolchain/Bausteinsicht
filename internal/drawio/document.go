@@ -67,10 +67,59 @@ func SaveDocument(path string, doc *Document) error {
 	if _, err := doc.tree.WriteTo(&buf); err != nil {
 		return fmt.Errorf("SaveDocument write: %w", err)
 	}
-	if err := model.WriteFileAtomic(path, ".drawio-tmp-*", buf.Bytes()); err != nil {
+	if err := model.WriteFileAtomic(path, ".drawio-tmp-*", drawioSelfClose(buf.Bytes())); err != nil {
 		return fmt.Errorf("SaveDocument: %w", err)
 	}
 	return nil
+}
+
+// drawioSelfClose makes self-closing tags match draw.io's serializer, which
+// writes "<tag ... />" with a space before the slash while beevik/etree writes
+// "<tag .../>". Without this, every sync fights the editor over whitespace in
+// git diffs.
+//
+// Inside element markup a literal "/>" can only be a tag close: etree escapes
+// ">" as "&gt;" in attribute values and character data. The one place a raw
+// "/>" may appear as content is a comment or CDATA section, whose bytes must be
+// preserved verbatim, so those regions are copied through untouched.
+func drawioSelfClose(b []byte) []byte {
+	var out bytes.Buffer
+	out.Grow(len(b) + 16)
+	for i := 0; i < len(b); {
+		if b[i] == '<' {
+			if region := passthroughRegion(b[i:]); region > 0 {
+				out.Write(b[i : i+region])
+				i += region
+				continue
+			}
+		}
+		if b[i] == '/' && i+1 < len(b) && b[i+1] == '>' && (i == 0 || b[i-1] != ' ') {
+			out.WriteString(" />")
+			i += 2
+			continue
+		}
+		out.WriteByte(b[i])
+		i++
+	}
+	return out.Bytes()
+}
+
+// passthroughRegion returns the length of a leading comment or CDATA section in
+// b (which starts at '<'), whose bytes must be copied verbatim, or 0 if b does
+// not start with one.
+func passthroughRegion(b []byte) int {
+	for _, d := range []struct{ open, close string }{
+		{"<!--", "-->"},
+		{"<![CDATA[", "]]>"},
+	} {
+		if bytes.HasPrefix(b, []byte(d.open)) {
+			if end := bytes.Index(b[len(d.open):], []byte(d.close)); end >= 0 {
+				return len(d.open) + end + len(d.close)
+			}
+			return len(b) // unterminated: copy the rest verbatim
+		}
+	}
+	return 0
 }
 
 // NewDocument creates an empty mxfile document.
