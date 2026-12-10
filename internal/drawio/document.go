@@ -67,10 +67,20 @@ func SaveDocument(path string, doc *Document) error {
 	if _, err := doc.tree.WriteTo(&buf); err != nil {
 		return fmt.Errorf("SaveDocument write: %w", err)
 	}
-	if err := model.WriteFileAtomic(path, ".drawio-tmp-*", buf.Bytes()); err != nil {
+	if err := model.WriteFileAtomic(path, ".drawio-tmp-*", drawioSelfClose(buf.Bytes())); err != nil {
 		return fmt.Errorf("SaveDocument: %w", err)
 	}
 	return nil
+}
+
+// drawioSelfClose makes self-closing tags match draw.io's serializer, which
+// writes "<tag ... />" with a space before the slash while beevik/etree writes
+// "<tag .../>". Without this, every sync fights the editor over whitespace in
+// git diffs. The transform is context-free and safe: etree escapes ">"
+// as "&gt;" inside attribute values and character data, so a literal "/>" only
+// ever occurs at a tag close.
+func drawioSelfClose(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte("/>"), []byte(" />"))
 }
 
 // NewDocument creates an empty mxfile document.

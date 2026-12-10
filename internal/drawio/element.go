@@ -53,7 +53,6 @@ func (p *Page) CreateElement(data ElementData, style string) error {
 	} else {
 		obj.CreateAttr("label", GenerateLabel(data.Title, data.Technology, data.Description))
 	}
-	obj.CreateAttr("id", cellID)
 	obj.CreateAttr("bausteinsicht_id", data.ID)
 	obj.CreateAttr("bausteinsicht_kind", data.Kind)
 	if data.Technology != "" {
@@ -65,6 +64,9 @@ func (p *Page) CreateElement(data ElementData, style string) error {
 	if data.Link != "" {
 		obj.CreateAttr("link", data.Link)
 	}
+	// draw.io writes the id attribute last on an <object>; match it so a
+	// created cell does not flip attribute order against the editor.
+	obj.CreateAttr("id", cellID)
 
 	style = cellStyleFor(style, data.SubCells != nil)
 

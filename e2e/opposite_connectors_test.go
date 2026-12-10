@@ -29,7 +29,7 @@ func TestOppositeRelationshipsAreRoutedApart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		points := regexp.MustCompile(`<mxPoint x="[^"]+" y="[^"]+"/>`).FindAllString(string(data), -1)
+		points := regexp.MustCompile(`<mxPoint x="[^"]+" y="[^"]+"\s*/>`).FindAllString(string(data), -1)
 		if len(points) != 2 || points[0] == points[1] {
 			t.Errorf("%s: want two different waypoints, got %v", step, points)
 		}
