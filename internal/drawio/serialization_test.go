@@ -4,8 +4,33 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// TestDrawioSelfClose_PreservesCommentsAndCData guards that the space-before-"/>"
+// transform only touches element tags, not "/>" that appears as content inside an
+// XML comment or CDATA section (#849 review).
+func TestDrawioSelfClose_PreservesCommentsAndCData(t *testing.T) {
+	in := []byte("<root>\n" +
+		"<mxCell id=\"0\"/>\n" +
+		"<!-- a sample <br/> inside a comment -->\n" +
+		"<![CDATA[ keep <x/> verbatim ]]>\n" +
+		"<mxCell id=\"1\" parent=\"0\"/>\n" +
+		"</root>")
+	got := string(drawioSelfClose(in))
+
+	for _, want := range []string{`<mxCell id="0" />`, `<mxCell id="1" parent="0" />`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("element self-close not spaced (%q) in:\n%s", want, got)
+		}
+	}
+	for _, keep := range []string{"<br/> inside a comment", "<x/> verbatim"} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("comment/CDATA content was modified (lost %q) in:\n%s", keep, got)
+		}
+	}
+}
 
 // TestSaveDocument_DrawioByteCompatible is the golden round-trip: a file saved
 // by draw.io, loaded and saved unchanged by Bausteinsicht, must come back
