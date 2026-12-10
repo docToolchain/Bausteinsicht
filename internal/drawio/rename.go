@@ -21,6 +21,41 @@ func (d *Document) RenameElement(oldID, newID string) int {
 	return renamed
 }
 
+// NormalizeCellIDs rewrites every element cell whose id does not follow the
+// page-scoped "<view>--<bausteinsicht_id>" convention so that it does, and
+// re-points the parent/source/target links and sub-cells that referenced the
+// old id. A hand-drawn element carries draw.io's own random cell id (e.g.
+// "x1"), so forward sync — which builds connector endpoints and parent refs
+// from the convention — would otherwise emit dangling edges that reference a
+// cell id that does not exist (#847). It returns how many cells it renamed.
+func (p *Page) NormalizeCellIDs() int {
+	root := p.Root()
+	if root == nil {
+		return 0
+	}
+	scope := strings.TrimPrefix(p.ID(), "view-") + "--"
+	ids := map[string]string{} // old cell ID → new (convention) cell ID
+	for _, obj := range root.SelectElements("object") {
+		b := obj.SelectAttrValue("bausteinsicht_id", "")
+		if b == "" {
+			continue
+		}
+		cur := obj.SelectAttrValue("id", "")
+		want := scope + b
+		if cur != "" && cur != want {
+			ids[cur] = want
+		}
+	}
+	renamed := len(ids)
+	if renamed == 0 {
+		return 0
+	}
+	followSubCells(root, ids)
+	renameConnectorCells(root, ids)
+	applyCellIDs(root, ids)
+	return renamed
+}
+
 func (p *Page) renameElement(oldID, newID string) int {
 	root := p.Root()
 	if root == nil {
