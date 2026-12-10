@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/docToolchain/Bausteinsicht/main/schema/bausteinsicht.schema.json",
+  "$schema": "https://raw.githubusercontent.com/docToolchain/Bausteinsicht/main/schemas/bausteinsicht.schema.json",
 
   // ---------------------------------------------------------------------------
   // MINIMAL example — "Option A": didactic hexagonal terms as element KINDS,
