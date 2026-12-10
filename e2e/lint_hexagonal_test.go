@@ -111,6 +111,16 @@ func TestLintHexagonalPortConstraints(t *testing.T) {
 		t.Errorf("clean lint output does not indicate passing: %q", out)
 	}
 
+	// ── validate must ACCEPT the rule too, not only lint evaluate it ───────────
+	// Regression guard: no-outgoing-dependency is evaluated by the engine but was
+	// missing from model.ConstraintRules, which drives `validate` and the schema
+	// enum (#689). So `lint` stayed green while `validate`/`sync` rejected the
+	// example as "unknown constraint rule". lint alone did not catch it.
+	valOut, valCode := runCLIAllowFail(t, bin, dir, "validate")
+	if valCode != 0 {
+		t.Fatalf("validate must accept no-outgoing-dependency, got exit %d:\n%s", valCode, valOut)
+	}
+
 	// ── Port leaks a dependency (repo -> pg) → HEX-002 violation ───────────────
 	writeFile(t, modelPath, hexModelPortLeaks)
 	badOut, badCode := runCLIAllowFail(t, bin, dir, "lint")
