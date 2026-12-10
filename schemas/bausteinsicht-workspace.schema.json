@@ -97,6 +97,7 @@
             "allowed-relationship",
             "max-depth",
             "no-circular-dependency",
+            "no-outgoing-dependency",
             "no-relationship",
             "required-field",
             "technology-allowed"
