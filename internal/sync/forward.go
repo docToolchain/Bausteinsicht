@@ -283,6 +283,13 @@ func applyForwardToView(in forwardRenderInputs, opts *ForwardOptions, viewID str
 	}
 	in.page = page
 
+	// A hand-drawn element carries draw.io's own random cell id (e.g. "x1")
+	// instead of the page-scoped "<view>--<id>" convention that the rest of the
+	// forward pass builds connector endpoints and parent refs from. Normalise
+	// such cells to the convention before anything references them, so edges to
+	// a drawn element resolve instead of dangling (#847).
+	page.NormalizeCellIDs()
+
 	viewCopy := view
 	resolved, err := model.ResolveView(m, &viewCopy)
 	if err != nil {
