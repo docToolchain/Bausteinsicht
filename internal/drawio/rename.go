@@ -34,7 +34,19 @@ func (p *Page) NormalizeCellIDs() int {
 		return 0
 	}
 	scope := strings.TrimPrefix(p.ID(), "view-") + "--"
+
+	// Every cell ID currently on the page, so a normalization never renames a
+	// cell onto an ID another cell already occupies (which would create a
+	// duplicate ID). Such a clash only arises when the same bausteinsicht_id is
+	// carried by two cells — a duplicate the model should not contain — and is
+	// reported elsewhere; here we simply leave the clashing cell untouched.
+	existing := map[string]bool{}
+	for _, el := range root.FindElements(".//*[@id]") {
+		existing[el.SelectAttrValue("id", "")] = true
+	}
+
 	ids := map[string]string{} // old cell ID → new (convention) cell ID
+	claimed := map[string]bool{}
 	for _, obj := range root.SelectElements("object") {
 		b := obj.SelectAttrValue("bausteinsicht_id", "")
 		if b == "" {
@@ -42,8 +54,9 @@ func (p *Page) NormalizeCellIDs() int {
 		}
 		cur := obj.SelectAttrValue("id", "")
 		want := scope + b
-		if cur != "" && cur != want {
+		if cur != "" && cur != want && !existing[want] && !claimed[want] {
 			ids[cur] = want
+			claimed[want] = true
 		}
 	}
 	renamed := len(ids)
