@@ -283,13 +283,6 @@ func applyForwardToView(in forwardRenderInputs, opts *ForwardOptions, viewID str
 	}
 	in.page = page
 
-	// A hand-drawn element carries draw.io's own random cell id (e.g. "x1")
-	// instead of the page-scoped "<view>--<id>" convention that the rest of the
-	// forward pass builds connector endpoints and parent refs from. Normalise
-	// such cells to the convention before anything references them, so edges to
-	// a drawn element resolve instead of dangling (#847).
-	page.NormalizeCellIDs()
-
 	viewCopy := view
 	resolved, err := model.ResolveView(m, &viewCopy)
 	if err != nil {
@@ -313,6 +306,15 @@ func applyForwardToView(in forwardRenderInputs, opts *ForwardOptions, viewID str
 	if opts != nil && opts.Relayout {
 		clearPageElements(page)
 	}
+
+	// A hand-drawn element carries draw.io's own random cell id (e.g. "x1")
+	// instead of the page-scoped "<view>--<id>" convention that the rest of the
+	// forward pass builds connector endpoints and parent refs from. Normalise
+	// such cells to the convention before anything references them, so edges to
+	// a drawn element resolve instead of dangling (#847). This runs after the
+	// fingerprint above, so a normalization-only change is still detected as a
+	// change, and a subsequent unchanged sync stays idempotent.
+	page.NormalizeCellIDs()
 
 	if scopeID != "" {
 		createScopeBoundary(scopeID, viewID, page, in.templates, in.flat, &m.Specification, in.result)

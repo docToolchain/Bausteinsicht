@@ -53,3 +53,29 @@ func TestPage_NormalizeCellIDs(t *testing.T) {
 		t.Errorf("second pass normalized %d cells, want 0", n)
 	}
 }
+
+// A duplicate bausteinsicht_id (one cell already at the convention, one drawn)
+// must not make NormalizeCellIDs rename the drawn cell onto the taken id and
+// create a duplicate; the clashing cell is left untouched (#847 review).
+func TestPage_NormalizeCellIDs_SkipsCollision(t *testing.T) {
+	const collisionDoc = `<mxfile><diagram id="view-ctx" name="Ctx"><mxGraphModel><root>
+<mxCell id="0"/><mxCell id="1" parent="0"/>
+<object id="ctx--a" bausteinsicht_id="a"><mxCell vertex="1" parent="1"/></object>
+<object id="x1" bausteinsicht_id="a"><mxCell vertex="1" parent="1"/></object>
+</root></mxGraphModel></diagram></mxfile>`
+	d := etree.NewDocument()
+	if err := d.ReadFromString(collisionDoc); err != nil {
+		t.Fatal(err)
+	}
+	doc := &Document{tree: d}
+
+	if n := doc.Pages()[0].NormalizeCellIDs(); n != 0 {
+		t.Errorf("normalized %d element cells, want 0 (the collision must be skipped)", n)
+	}
+	got := ids(t, doc)
+	for _, want := range []string{"object:ctx--a<|a|>", "object:x1<|a|>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("clashing cell not left untouched (missing %q):\n%s", want, got)
+		}
+	}
+}
