@@ -112,6 +112,7 @@ func TestWatchMode(t *testing.T) {
 		drawioBytes, err := os.ReadFile(drawioPath)
 		if err == nil && strings.Contains(string(drawioBytes), "Watch Test Customer") {
 			t.Logf("watch mode synced title change within %v", timeout)
+			assertWatchKeepsMetadata(t, string(drawioBytes))
 			return
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -120,7 +121,19 @@ func TestWatchMode(t *testing.T) {
 	// Check if draw.io was updated at all (may have taken longer or used different title storage).
 	drawioBytes, _ := os.ReadFile(drawioPath)
 	if strings.Contains(string(drawioBytes), "Watch Test Customer") {
+		assertWatchKeepsMetadata(t, string(drawioBytes))
 		return
 	}
 	t.Errorf("watch mode: draw.io did not reflect model change within %v", timeout)
+}
+
+// assertWatchKeepsMetadata guards that a watch-triggered sync keeps the view
+// metadata box populated with the model source (and a timestamp) instead of
+// blanking it to "Source: <br>Last synced: " — the watch path must pass the
+// model path and sync time into the forward renderer, as `sync` does.
+func assertWatchKeepsMetadata(t *testing.T, drawioXML string) {
+	t.Helper()
+	if !strings.Contains(drawioXML, "Source: architecture.jsonc") {
+		t.Errorf("watch blanked the metadata box: expected \"Source: architecture.jsonc\" in draw.io, got none")
+	}
 }
