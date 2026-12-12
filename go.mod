@@ -1,6 +1,6 @@
 module github.com/docToolchain/Bausteinsicht
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/beevik/etree v1.7.1
