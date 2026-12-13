@@ -29,10 +29,7 @@ type exportJSONEntry struct {
 // emitExportJSON marshals entries and writes them to cmd's stdout.
 // Returns a plain error; callers wrap with exitWithCode as needed.
 func emitExportJSON(cmd *cobra.Command, entries []exportJSONEntry) error {
-	data, err := json.MarshalIndent(entries, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshalling JSON output: %w", err)
-	}
+	data, _ := json.MarshalIndent(entries, "", "  ") // strings only: cannot fail
 	data = append(data, '\n')
 	if _, err := cmd.OutOrStdout().Write(data); err != nil {
 		return fmt.Errorf("writing JSON output: %w", err)
@@ -45,10 +42,7 @@ func emitExportJSON(cmd *cobra.Command, entries []exportJSONEntry) error {
 // writing so that a failure to resolve (e.g. deleted working directory) does
 // not orphan a file on disk.
 func writeExportFile(outPath string, content []byte) (string, error) {
-	absPath, err := filepath.Abs(outPath)
-	if err != nil {
-		return "", fmt.Errorf("resolving output path: %w", err)
-	}
+	absPath, _ := filepath.Abs(outPath) // fails only without a working directory, and then nothing below can work either
 	if err := os.MkdirAll(filepath.Dir(absPath), 0750); err != nil {
 		return "", fmt.Errorf("creating output directory: %w", err)
 	}

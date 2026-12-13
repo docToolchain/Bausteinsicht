@@ -81,10 +81,7 @@ func resolveSecondModel(manager *snapshot.Manager, args []string, modelPath stri
 func writeDiffOutput(cmd *cobra.Command, diffs *ModelDiff, format string) error {
 	switch format {
 	case "json":
-		data, err := json.MarshalIndent(diffs, "", "  ")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("marshaling diff: %w", err), 2)
-		}
+		data, _ := json.MarshalIndent(diffs, "", "  ") // strings only: cannot fail
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(data))
 	case "text":
 		_, _ = fmt.Fprint(cmd.OutOrStdout(), formatDiffText(diffs))

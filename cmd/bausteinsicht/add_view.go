@@ -109,10 +109,7 @@ func runAddView(cmd *cobra.Command, args []string) error {
 			Include:     nonNil(final.Include),
 			Added:       added,
 		}
-		jsonBytes, err := json.MarshalIndent(result, "", "  ")
-		if err != nil {
-			return fmt.Errorf("encoding result: %w", err)
-		}
+		jsonBytes, _ := json.MarshalIndent(result, "", "  ") // plain data: cannot fail
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(jsonBytes))
 	} else {
 		printAddViewText(cmd.OutOrStdout(), addViewReport{key: viewKey, existed: viewExists, final: m.Views[viewKey], title: title, scope: scope, requested: includes, added: added})
@@ -165,11 +162,7 @@ func nonNil(s []string) []string {
 func patchView(data []byte, key string, exists bool, final, requested model.View, added []string) ([]byte, error) {
 	viewsPath := []string{"views"}
 	if !exists {
-		entry, err := marshalEntryJSON(final, 2)
-		if err != nil {
-			return nil, err
-		}
-		return model.InsertObjectEntry(data, viewsPath, key, entry)
+		return model.InsertObjectEntry(data, viewsPath, key, marshalEntryJSON(final, 2))
 	}
 
 	viewPath := append(append([]string{}, viewsPath...), key)
@@ -182,11 +175,7 @@ func patchView(data []byte, key string, exists bool, final, requested model.View
 		if f.value == "" {
 			continue
 		}
-		quoted, qerr := marshalEntryJSON(f.value, 0)
-		if qerr != nil {
-			return nil, qerr
-		}
-		if data, err = model.UpsertObjectField(data, viewPath, f.name, quoted); err != nil {
+		if data, err = model.UpsertObjectField(data, viewPath, f.name, marshalEntryJSON(f.value, 0)); err != nil {
 			return nil, err
 		}
 	}
@@ -195,18 +184,10 @@ func patchView(data []byte, key string, exists bool, final, requested model.View
 	}
 	includePath := append(append([]string{}, viewPath...), "include")
 	if !model.HasPath(data, includePath) {
-		list, lerr := marshalEntryJSON(added, 0)
-		if lerr != nil {
-			return nil, lerr
-		}
-		return model.InsertObjectEntry(data, viewPath, "include", list)
+		return model.InsertObjectEntry(data, viewPath, "include", marshalEntryJSON(added, 0))
 	}
 	for _, id := range added {
-		quoted, qerr := marshalEntryJSON(id, 0)
-		if qerr != nil {
-			return nil, qerr
-		}
-		if data, err = model.AppendArrayEntry(data, includePath, quoted); err != nil {
+		if data, err = model.AppendArrayEntry(data, includePath, marshalEntryJSON(id, 0)); err != nil {
 			return nil, err
 		}
 	}

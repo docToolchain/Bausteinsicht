@@ -104,10 +104,7 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return exitWithCode(fmt.Errorf("no elements found in %s - is --from %s correct?", inputPath, from), 1)
 	}
 
-	data, err := json.MarshalIndent(resultModel, "", "  ")
-	if err != nil {
-		return exitWithCode(fmt.Errorf("encoding model: %w", err), 1)
-	}
+	data, _ := json.MarshalIndent(resultModel, "", "  ") // plain data: cannot fail
 
 	if dryRun {
 		return printImportDryRun(cmd, data, warnings)
@@ -270,10 +267,7 @@ func printImportSummaryJSON(cmd *cobra.Command, m *model.BausteinsichtModel, out
 		Views:      len(m.Views),
 		Warnings:   warnings,
 	}
-	data, err := json.MarshalIndent(summary, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encoding summary: %w", err)
-	}
+	data, _ := json.MarshalIndent(summary, "", "  ") // plain data: cannot fail
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
 	return err
 }

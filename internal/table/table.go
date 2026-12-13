@@ -51,10 +51,7 @@ func FormatAllViews(m *model.BausteinsichtModel, f Format) (string, error) {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		view, ok := m.Views[key]
-		if !ok {
-			continue
-		}
+		view := m.Views[key]
 		rows, err := resolveRows(m, &view)
 		if err != nil {
 			return "", err
@@ -67,42 +64,7 @@ func FormatAllViews(m *model.BausteinsichtModel, f Format) (string, error) {
 
 // FormatCombined renders all elements across all views (deduplicated) as a single table.
 func FormatCombined(m *model.BausteinsichtModel, f Format) (string, error) {
-	seen := make(map[string]bool)
-	var rows []Row
-
-	flat, _ := model.FlattenElements(m)
-	keys := sortedViewKeys(m)
-
-	for _, key := range keys {
-		view, ok := m.Views[key]
-		if !ok {
-			continue
-		}
-		v := view
-		resolved, err := model.ResolveView(m, &v)
-		if err != nil {
-			continue
-		}
-		for _, id := range resolved {
-			if seen[id] {
-				continue
-			}
-			seen[id] = true
-			elem := flat[id]
-			if elem == nil {
-				continue
-			}
-			rows = append(rows, Row{
-				ID:          id,
-				Title:       elem.Title,
-				Kind:        elem.Kind,
-				Technology:  elem.Technology,
-				Description: elem.Description,
-			})
-		}
-	}
-
-	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	rows := collectCombinedRows(m)
 
 	var b strings.Builder
 	writeTitle(&b, "All Elements", f)
@@ -121,19 +83,14 @@ func resolveRows(m *model.BausteinsichtModel, view *model.View) ([]Row, error) {
 
 	var rows []Row
 	for _, id := range resolved {
-		elem := flat[id]
-		if elem == nil {
-			continue
-		}
-		rows = append(rows, Row{
-			ID:          id,
-			Title:       elem.Title,
-			Kind:        elem.Kind,
-			Technology:  elem.Technology,
-			Description: elem.Description,
-		})
+		rows = append(rows, rowOf(id, flat[id]))
 	}
 	return rows, nil
+}
+
+// rowOf builds the table row of an element that ResolveView found in the flattened model.
+func rowOf(id string, elem *model.Element) Row {
+	return Row{ID: id, Title: elem.Title, Kind: elem.Kind, Technology: elem.Technology, Description: elem.Description}
 }
 
 func writeTitle(b *strings.Builder, title string, f Format) {
@@ -178,7 +135,7 @@ func writeMarkdownTable(b *strings.Builder, rows []Row) {
 func CollectRows(m *model.BausteinsichtModel, viewKey string, combined bool) ([]Row, error) {
 	switch {
 	case combined:
-		return collectCombinedRows(m)
+		return collectCombinedRows(m), nil
 	case viewKey != "":
 		view, ok := m.Views[viewKey]
 		if !ok {
@@ -190,16 +147,14 @@ func CollectRows(m *model.BausteinsichtModel, viewKey string, combined bool) ([]
 	}
 }
 
-func collectCombinedRows(m *model.BausteinsichtModel) ([]Row, error) {
+// collectCombinedRows returns the elements of all views, each once, sorted by ID.
+// A view that cannot be resolved contributes nothing.
+func collectCombinedRows(m *model.BausteinsichtModel) []Row {
 	seen := make(map[string]bool)
 	var rows []Row
 	flat, _ := model.FlattenElements(m)
 	for _, key := range sortedViewKeys(m) {
-		view, ok := m.Views[key]
-		if !ok {
-			continue
-		}
-		v := view
+		v := m.Views[key]
 		resolved, err := model.ResolveView(m, &v)
 		if err != nil {
 			continue
@@ -209,27 +164,17 @@ func collectCombinedRows(m *model.BausteinsichtModel) ([]Row, error) {
 				continue
 			}
 			seen[id] = true
-			elem := flat[id]
-			if elem == nil {
-				continue
-			}
-			rows = append(rows, Row{
-				ID: id, Title: elem.Title, Kind: elem.Kind,
-				Technology: elem.Technology, Description: elem.Description,
-			})
+			rows = append(rows, rowOf(id, flat[id]))
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-	return rows, nil
+	return rows
 }
 
 func collectAllRows(m *model.BausteinsichtModel) ([]Row, error) {
 	var rows []Row
 	for _, key := range sortedViewKeys(m) {
-		view, ok := m.Views[key]
-		if !ok {
-			continue
-		}
+		view := m.Views[key]
 		viewRows, err := resolveRows(m, &view)
 		if err != nil {
 			return nil, err

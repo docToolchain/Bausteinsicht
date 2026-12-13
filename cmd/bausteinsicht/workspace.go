@@ -152,10 +152,7 @@ func runWorkspaceMerge(cmd *cobra.Command, configPath, outputPath string, force 
 	}
 
 	// Save merged model
-	data, err := json.MarshalIndent(merged, "", "  ")
-	if err != nil {
-		return exitWithCode(fmt.Errorf("marshaling merged model: %w", err), 2)
-	}
+	data, _ := json.MarshalIndent(merged, "", "  ") // plain data: cannot fail
 
 	if err := os.WriteFile(outputPath, data, 0644); err != nil {
 		return exitWithCode(fmt.Errorf("writing output file: %w", err), 2)

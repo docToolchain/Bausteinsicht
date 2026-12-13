@@ -47,10 +47,7 @@ func runSnapshotList(cmd *cobra.Command, _ []string) error {
 
 	switch format {
 	case "json":
-		data, err := json.MarshalIndent(snapshots, "", "  ")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("marshaling snapshots: %w", err), 2)
-		}
+		data, _ := json.MarshalIndent(snapshots, "", "  ") // plain data: cannot fail
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(data))
 	case "table":
 		w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)

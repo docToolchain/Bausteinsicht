@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -124,59 +127,37 @@ func printShowJSON(cmd *cobra.Command, id string, elem *model.Element, rels []sh
 	for _, r := range rels {
 		out.Rels = append(out.Rels, showRelJSON(r))
 	}
-	data, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
+	data, _ := json.MarshalIndent(out, "", "  ") // strings, slices and a string map: cannot fail
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), string(data))
 	return err
 }
 
+// printShowText writes the text form of an element. It is built in memory and
+// written once, so a failing output is reported once, at the end.
 func printShowText(cmd *cobra.Command, id string, elem *model.Element, rels []showRelEntry, viewKeys []string) error {
-	o := cmd.OutOrStdout()
+	var b strings.Builder
 	header := "Element: " + id
-	if _, err := fmt.Fprintln(o, header); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(o, strings.Repeat("=", len(header))); err != nil {
-		return err
-	}
+	fmt.Fprintln(&b, header)
+	fmt.Fprintln(&b, strings.Repeat("=", len(header)))
 
-	printField := func(label, value string) error {
-		if value == "" {
-			return nil
+	printField := func(label, value string) {
+		if value != "" {
+			fmt.Fprintf(&b, "%-14s %s\n", label+":", value)
 		}
-		_, err := fmt.Fprintf(o, "%-14s %s\n", label+":", value)
-		return err
 	}
-
-	if err := printField("Kind", elem.Kind); err != nil {
-		return err
-	}
-	if err := printField("Title", elem.Title); err != nil {
-		return err
-	}
-	if err := printField("Description", elem.Description); err != nil {
-		return err
-	}
-	if err := printField("Technology", elem.Technology); err != nil {
-		return err
-	}
+	printField("Kind", elem.Kind)
+	printField("Title", elem.Title)
+	printField("Description", elem.Description)
+	printField("Technology", elem.Technology)
 	if len(elem.Tags) > 0 {
-		if err := printField("Tags", "["+strings.Join(elem.Tags, ", ")+"]"); err != nil {
-			return err
-		}
+		printField("Tags", "["+strings.Join(elem.Tags, ", ")+"]")
 	}
-	for k, v := range elem.Metadata {
-		if err := printField(k, v); err != nil {
-			return err
-		}
+	for _, k := range slices.Sorted(maps.Keys(elem.Metadata)) {
+		printField(k, elem.Metadata[k])
 	}
 
 	if len(rels) > 0 {
-		if _, err := fmt.Fprintln(o, "\nRelationships:"); err != nil {
-			return err
-		}
+		fmt.Fprintln(&b, "\nRelationships:")
 		for _, r := range rels {
 			label := ""
 			if r.Label != "" {
@@ -186,17 +167,14 @@ func printShowText(cmd *cobra.Command, id string, elem *model.Element, rels []sh
 			if r.Kind != "" {
 				kind = "  [" + r.Kind + "]"
 			}
-			if _, err := fmt.Fprintf(o, "  %s %-30s%s%s\n", r.Direction, r.Other, label, kind); err != nil {
-				return err
-			}
+			fmt.Fprintf(&b, "  %s %-30s%s%s\n", r.Direction, r.Other, label, kind)
 		}
 	}
 
 	if len(viewKeys) > 0 {
-		if _, err := fmt.Fprintf(o, "\nViews: %s\n", strings.Join(viewKeys, ", ")); err != nil {
-			return err
-		}
+		fmt.Fprintf(&b, "\nViews: %s\n", strings.Join(viewKeys, ", "))
 	}
 
-	return nil
+	_, err := io.WriteString(cmd.OutOrStdout(), b.String())
+	return err
 }

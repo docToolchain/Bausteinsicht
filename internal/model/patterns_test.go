@@ -12,7 +12,7 @@ func TestExpandPatternTopLevelIDs(t *testing.T) {
 		t.Errorf("top-level IDs = %v, want [pay-api PAY-worker] (children are not listed)", got)
 	}
 	// The same order as the elements ExpandPattern returns.
-	els, _, _ := ExpandPattern(p, "pay", "Pay")
+	els, _ := ExpandPattern(p, "pay", "Pay")
 	if len(els) != len(got) {
 		t.Errorf("%d elements but %d IDs", len(els), len(got))
 	}
@@ -25,10 +25,10 @@ func TestCheckPatternConflicts_OnlyTopLevelIDsCount(t *testing.T) {
 		"pay": {Title: "real conflict", Children: map[string]Element{"x": {}}},
 	}}
 
-	if got, _ := CheckPatternConflicts(m, p, "pay"); len(got) != 1 || got[0] != "pay" {
+	if got := CheckPatternConflicts(m, p, "pay"); len(got) != 1 || got[0] != "pay" {
 		t.Errorf("conflicts = %v, want [pay]", got)
 	}
-	if got, _ := CheckPatternConflicts(m, p, "shop"); len(got) != 0 {
+	if got := CheckPatternConflicts(m, p, "shop"); len(got) != 0 {
 		t.Errorf("conflicts = %v, want none: the child db lives below shop", got)
 	}
 }

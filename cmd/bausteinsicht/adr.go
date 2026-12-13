@@ -70,10 +70,7 @@ func runADRList(cmd *cobra.Command, _ []string) error {
 	})
 
 	if format == "json" {
-		b, err := json.MarshalIndent(decisions, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshaling JSON: %w", err)
-		}
+		b, _ := json.MarshalIndent(decisions, "", "  ") // plain strings: cannot fail
 		fmt.Println(string(b))
 		return nil
 	}
@@ -84,7 +81,7 @@ func runADRList(cmd *cobra.Command, _ []string) error {
 // decisionsOfElement is the decisions that the element is linked to.
 func decisionsOfElement(m *model.BausteinsichtModel, elementID string) ([]model.DecisionRecord, error) {
 	elem, ok := findElementByID(m, elementID)
-	if !ok || elem == nil {
+	if !ok {
 		return nil, fmt.Errorf("element not found: %s", elementID)
 	}
 	var decisions []model.DecisionRecord
@@ -217,9 +214,6 @@ func getStatusIcon(status model.ADRStatus) string {
 
 func findElementByID(m *model.BausteinsichtModel, id string) (*model.Element, bool) {
 	parts := strings.Split(id, ".")
-	if len(parts) == 0 {
-		return nil, false
-	}
 
 	elem, ok := m.Model[parts[0]]
 	if !ok {
