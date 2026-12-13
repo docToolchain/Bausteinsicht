@@ -28,10 +28,7 @@ func savePatched(w io.Writer, modelPath string, m *model.BausteinsichtModel, pat
 // cannot be applied or the check fails, it falls back to a full model.Save and
 // says so on w, because that rewrites the whole file.
 func savePatchedChanges(w io.Writer, modelPath string, m *model.BausteinsichtModel, changes []model.Change, patch func([]byte, []model.Change) ([]byte, error)) error {
-	want, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
+	want, _ := json.Marshal(m) // a model is plain data: cannot fail
 	patchErr := model.PatchInsert(modelPath, func(data []byte) ([]byte, error) {
 		out, err := patch(data, changes)
 		if err != nil {
@@ -41,10 +38,7 @@ func savePatchedChanges(w io.Writer, modelPath string, m *model.BausteinsichtMod
 		if err != nil {
 			return nil, fmt.Errorf("the patched text does not parse: %w", err)
 		}
-		got, err := json.Marshal(parsed)
-		if err != nil {
-			return nil, err
-		}
+		got, _ := json.Marshal(parsed)
 		if !bytes.Equal(got, want) {
 			return nil, fmt.Errorf("the patched text differs from the edited model")
 		}
