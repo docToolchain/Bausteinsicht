@@ -60,12 +60,12 @@ func TestExportOutputFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, args := range map[string][]string{
-		"output outside":     {"export", "--model", modelPath, "--output", "../outside", "--drawio-path", fake},
-		"output not a dir":   {"export", "--model", modelPath, "--output", bad, "--drawio-path", fake},
-		"unknown view":       {"export", "--model", modelPath, "--view", "nope", "--output", "out", "--drawio-path", fake},
-		"missing diagram":    {"export", "--model", modelPath, "--drawio", "missing.drawio", "--output", "out", "--drawio-path", fake},
-		"image format":       {"export", "--model", modelPath, "--image-format", "gif"},
-		"missing drawio-cli": {"export", "--model", modelPath, "--output", "out", "--drawio-path", "missing-binary"},
+		"output outside":     {"export", "--no-validate", "--model", modelPath, "--output", "../outside", "--drawio-path", fake},
+		"output not a dir":   {"export", "--no-validate", "--model", modelPath, "--output", bad, "--drawio-path", fake},
+		"unknown view":       {"export", "--no-validate", "--model", modelPath, "--view", "nope", "--output", "out", "--drawio-path", fake},
+		"missing diagram":    {"export", "--no-validate", "--model", modelPath, "--drawio", "missing.drawio", "--output", "out", "--drawio-path", fake},
+		"image format":       {"export", "--no-validate", "--model", modelPath, "--image-format", "gif"},
+		"missing drawio-cli": {"export", "--no-validate", "--model", modelPath, "--output", "out", "--drawio-path", "missing-binary"},
 	} {
 		if _, err := runIn(t, args...); err == nil {
 			t.Errorf("%s: expected an error", name)

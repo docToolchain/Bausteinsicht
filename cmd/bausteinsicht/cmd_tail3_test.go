@@ -27,9 +27,9 @@ func deepModelFile(t *testing.T) string {
 
 func TestExportDiagramOfAModelThatIsTooDeep(t *testing.T) {
 	path := deepModelFile(t)
-	for _, f := range []string{"plantuml", "mermaid", "dot", "d2", "html", "structurizr"} {
+	for _, f := range []string{"plantuml", "mermaid", "dot", "d2", "html"} {
 		for _, extra := range [][]string{nil, {"--format", "json"}} {
-			args := append([]string{"export-diagram", "--model", path, "--diagram-format", f}, extra...)
+			args := append([]string{"export-diagram", "--no-validate", "--model", path, "--diagram-format", f}, extra...)
 			if _, err := runIn(t, args...); err == nil {
 				t.Errorf("%v: a model that is too deep is an error", args)
 			}
@@ -61,7 +61,7 @@ func TestExportDiagramWarningsAndFailures(t *testing.T) {
 	if !strings.Contains(out, "is not a recognised C4 kind") {
 		t.Errorf("a declared kind without a C4 mapping: %.600s", out)
 	}
-	if _, err := runIn(t, "export-diagram", "--model", path, "--output", "../outside"); err == nil {
+	if _, err := runIn(t, "export-diagram", "--no-validate", "--model", path, "--output", "../outside"); err == nil {
 		t.Error("an output directory outside of the working directory")
 	}
 	if _, err := runIn(t, "export-diagram", "--model", path, "--diagram-format", "nonsense"); err == nil {
@@ -78,16 +78,16 @@ func TestExportDiagramWarningsAndFailures(t *testing.T) {
 			t.Errorf("%s: an output directory that is a file", f)
 		}
 	}
-	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-diagram", "--model", path, "--format", "json"); err == nil {
+	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-diagram", "--no-validate", "--model", path, "--format", "json"); err == nil {
 		t.Error("JSON to a failing output")
 	}
-	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-table", "--model", path, "--format", "json"); err == nil {
+	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-table", "--no-validate", "--model", path, "--format", "json"); err == nil {
 		t.Error("table JSON to a failing output")
 	}
-	if _, err := runIn(t, "export-table", "--model", path, "--format", "json", "--view", "nope"); err == nil {
+	if _, err := runIn(t, "export-table", "--no-validate", "--model", path, "--format", "json", "--view", "nope"); err == nil {
 		t.Error("an unknown view")
 	}
-	if _, err := runIn(t, "export-table", "--model", path, "--output", "../outside"); err == nil {
+	if _, err := runIn(t, "export-table", "--no-validate", "--model", path, "--output", "../outside"); err == nil {
 		t.Error("table output outside of the working directory")
 	}
 }

@@ -71,18 +71,12 @@ func runAddFromPattern(cmd *cobra.Command, args []string) error {
 		return exitWithCode(fmt.Errorf("pattern %q not found in specification", patternID), 2)
 	}
 
-	conflicts, err := model.CheckPatternConflicts(m, pattern, baseID)
-	if err != nil {
-		return exitWithCode(err, 2)
-	}
+	conflicts := model.CheckPatternConflicts(m, pattern, baseID)
 	if len(conflicts) > 0 {
 		return exitWithCode(fmt.Errorf("conflict: elements already exist: %v (use a different --id)", conflicts), 2)
 	}
 
-	elements, relationships, err := model.ExpandPattern(pattern, baseID, title)
-	if err != nil {
-		return exitWithCode(err, 2)
-	}
+	elements, relationships := model.ExpandPattern(pattern, baseID, title)
 
 	// The top-level elements, in the order of the expanded elements (#702).
 	topIDs := model.ExpandPatternTopLevelIDs(pattern, baseID)
@@ -91,10 +85,7 @@ func runAddFromPattern(cmd *cobra.Command, args []string) error {
 			return exitWithCode(fmt.Errorf("the pattern %q derives the invalid element ID %q from --id %q: IDs must start with a letter and contain only letters, digits, hyphens, or underscores", patternID, id, baseID), 1)
 		}
 	}
-	_, relIDs, err := model.ExpandPatternIDs(pattern, baseID)
-	if err != nil {
-		return exitWithCode(err, 2)
-	}
+	_, relIDs := model.ExpandPatternIDs(pattern, baseID)
 
 	// Add elements to model (at top level for now)
 	if m.Model == nil {
