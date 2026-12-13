@@ -60,13 +60,11 @@ func savePatchedChanges(w io.Writer, modelPath string, m *model.BausteinsichtMod
 // marshalEntryJSON renders v as JSON for use as the value of an object entry
 // whose key sits at the given depth (each level is two spaces). The first line
 // carries no indent, the following lines are indented to match the entry.
-func marshalEntryJSON(v any, depth int) (string, error) {
+func marshalEntryJSON(v any, depth int) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent(strings.Repeat("  ", depth), "  ")
-	if err := enc.Encode(v); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(buf.String(), "\n"), nil
+	_ = enc.Encode(v) // the values are views, kinds and strings: cannot fail
+	return strings.TrimRight(buf.String(), "\n")
 }

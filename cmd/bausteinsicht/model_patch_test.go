@@ -31,10 +31,7 @@ func writePatchTestModel(t *testing.T) string {
 }
 
 func TestMarshalEntryJSON(t *testing.T) {
-	got, err := marshalEntryJSON(map[string]string{"k": "a<b&c"}, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := marshalEntryJSON(map[string]string{"k": "a<b&c"}, 1)
 	want := "{\n    \"k\": \"a<b&c\"\n  }"
 	if got != want {
 		t.Errorf("got %q, want %q (no HTML escaping, indented for depth 1)", got, want)

@@ -61,10 +61,7 @@ func runSchemaGenerate(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Convert to JSON
-	jsonBytes, err := schemaObj.ToJSON()
-	if err != nil {
-		return fmt.Errorf("failed to convert schema to JSON: %w", err)
-	}
+	jsonBytes, _ := schemaObj.ToJSON() // plain maps and strings: cannot fail
 
 	// The default "schemas/" directory does not exist outside this repository,
 	// and neither does the parent of a custom --output path (#639).

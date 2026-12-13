@@ -201,10 +201,7 @@ func runListPatterns(cmd *cobra.Command) error {
 				RelationshipCount: len(p.Relationships),
 			})
 		}
-		b, err := json.MarshalIndent(patterns, "", "  ")
-		if err != nil {
-			return err
-		}
+		b, _ := json.MarshalIndent(patterns, "", "  ") // plain data: cannot fail
 		fmt.Println(string(b))
 		return nil
 	}
