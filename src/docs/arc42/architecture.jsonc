@@ -133,6 +133,12 @@
             }
           }
         },
+        "codegraph": {
+          "kind": "container",
+          "title": "CodeGraph",
+          "description": "Reverse code-governance-bridge contract: projects a language-neutral package-dependency graph onto model elements via codeMapping to produce an asIs snapshot",
+          "technology": "Go"
+        },
         "diff": {
           "kind": "container",
           "title": "Diff",
