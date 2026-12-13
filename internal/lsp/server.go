@@ -18,6 +18,7 @@ type Server struct {
 	documents map[string]*Document
 	workDir   string
 	modelPath string
+	out       io.Writer // where the messages to the client go (stdout)
 }
 
 type Document struct {
@@ -64,19 +65,24 @@ type CodeLensOptions struct {
 	ResolveProvider bool `json:"resolveProvider"`
 }
 
+// exit ends the process after shutdown; a variable so that a test can stop it from ending the test.
+var exit = os.Exit
+
 func NewServer() *Server {
 	return &Server{
 		documents: make(map[string]*Document),
 		workDir:   ".",
+		out:       os.Stdout,
 	}
 }
 
 func (s *Server) Run() error {
-	return s.readMessages()
+	return s.serve(os.Stdin)
 }
 
-func (s *Server) readMessages() error {
-	reader := bufio.NewReader(os.Stdin)
+// serve reads the messages of the client from in until it disconnects.
+func (s *Server) serve(in io.Reader) error {
+	reader := bufio.NewReader(in)
 
 	for {
 		headers, err := readHeaders(reader)
@@ -210,13 +216,12 @@ func (s *Server) handleMessage(msg *JSONRPCMessage) interface{} {
 			Result:  map[string]interface{}{},
 		}
 		s.sendMessage(response)
-		os.Exit(0)
+		exit(0)
+		return nil
 
 	default:
 		return nil
 	}
-
-	return nil
 }
 
 func (s *Server) handleInitialize(id interface{}, params *InitializeParams) interface{} {
@@ -327,8 +332,8 @@ func (s *Server) sendMessage(msg interface{}) {
 	}
 
 	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", len(data))
-	_, _ = os.Stdout.WriteString(header)
-	_, _ = os.Stdout.Write(data)
+	_, _ = io.WriteString(s.out, header)
+	_, _ = s.out.Write(data)
 }
 
 func (s *Server) detectModel() {
@@ -358,10 +363,14 @@ func URIToPath(uri string) string {
 	// Extract path from parsed URI (keep forward slashes per RFC 8089)
 	path := u.Path
 
-	// On Windows, remove leading slash from absolute paths (C:/path not /C:/path)
-	if runtime.GOOS == "windows" && len(path) > 0 && path[0] == '/' && len(path) > 2 && path[2] == ':' {
-		path = path[1:]
-	}
+	return withoutLeadingSlashOfDrive(path, runtime.GOOS)
+}
 
+// withoutLeadingSlashOfDrive removes, on Windows, the leading slash from an
+// absolute path (C:/path, not /C:/path).
+func withoutLeadingSlashOfDrive(path, goos string) string {
+	if goos == "windows" && len(path) > 2 && path[0] == '/' && path[2] == ':' {
+		return path[1:]
+	}
 	return path
 }

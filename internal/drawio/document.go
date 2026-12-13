@@ -64,9 +64,7 @@ func SaveDocument(path string, doc *Document) error {
 	doc.tree.Indent(2)
 
 	var buf bytes.Buffer
-	if _, err := doc.tree.WriteTo(&buf); err != nil {
-		return fmt.Errorf("SaveDocument write: %w", err)
-	}
+	_, _ = doc.tree.WriteTo(&buf) // cannot fail: a bytes.Buffer takes every write
 	if err := model.WriteFileAtomic(path, ".drawio-tmp-*", buf.Bytes()); err != nil {
 		return fmt.Errorf("SaveDocument: %w", err)
 	}
