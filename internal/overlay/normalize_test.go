@@ -111,10 +111,7 @@ func TestExtractMetric(t *testing.T) {
 		},
 	}
 
-	result, err := ExtractMetric(metrics, "error_rate")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	result := ExtractMetric(metrics, "error_rate")
 
 	if len(result) != 2 {
 		t.Errorf("expected 2 results, got %d", len(result))

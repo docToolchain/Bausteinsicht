@@ -36,10 +36,7 @@ func Apply(drawioPath string, metrics *MetricsFile, metricKey string, scheme Col
 		return fmt.Errorf("reading draw.io file: %w", err)
 	}
 
-	extracted, err := ExtractMetric(metrics.Metrics, metricKey)
-	if err != nil {
-		return fmt.Errorf("extracting metric %q: %w", metricKey, err)
-	}
+	extracted := ExtractMetric(metrics.Metrics, metricKey)
 
 	if len(extracted) == 0 {
 		return fmt.Errorf("no elements found for metric %q", metricKey)
