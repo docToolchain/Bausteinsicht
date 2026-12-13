@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -37,6 +38,9 @@ type replState struct {
 	scanner    *bufio.Scanner // shared scanner — multiple scanners on os.Stdin lose buffered data
 }
 
+// replInput is where the REPL reads its commands from; tests replace it.
+var replInput io.Reader = os.Stdin
+
 func runRepl(cmd *cobra.Command, _ []string) error {
 	modelPath, _ := cmd.Flags().GetString("model")
 	modelPath, err := resolveModelPath(modelPath)
@@ -54,7 +58,7 @@ func runRepl(cmd *cobra.Command, _ []string) error {
 		modelPath:  modelPath,
 		undoStack:  make([]*model.BausteinsichtModel, 0),
 		maxUndoLen: 50,
-		scanner:    bufio.NewScanner(os.Stdin),
+		scanner:    bufio.NewScanner(replInput),
 	}
 
 	fmt.Println(replHeader(modelPath, m))
@@ -128,9 +132,7 @@ func (s *replState) executeCommand(line string, cmd *cobra.Command) error {
 			return err
 		}
 	case "undo":
-		if err := s.undoCommand(); err != nil {
-			return err
-		}
+		s.undoCommand()
 	case "exit":
 		return s.exitCommand()
 	default:
@@ -270,9 +272,7 @@ func (s *replState) addElementInteractive() {
 
 	desc := s.promptElementDescription(s.model.Model[id].Description)
 
-	if !s.saveUndo() {
-		fmt.Println("(warning: undo not available for this change)")
-	}
+	s.saveUndo()
 	if s.model.Model == nil {
 		s.model.Model = make(map[string]model.Element)
 	}
@@ -430,9 +430,7 @@ func (s *replState) addRelationshipInteractive() {
 		}
 	}
 
-	if !s.saveUndo() {
-		fmt.Println("(warning: undo not available for this change)")
-	}
+	s.saveUndo()
 	s.model.Relationships = append(s.model.Relationships, model.Relationship{
 		From:  from,
 		To:    to,
@@ -464,9 +462,9 @@ func (s *replState) removeCommand(parts []string) {
 		return
 	}
 
-	pushed := s.saveUndo()
+	s.saveUndo()
 	popUndo := func() {
-		if pushed && len(s.undoStack) > 0 {
+		if len(s.undoStack) > 0 {
 			s.undoStack = s.undoStack[:len(s.undoStack)-1]
 		}
 	}

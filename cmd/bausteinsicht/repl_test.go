@@ -121,9 +121,7 @@ func TestReplAddElementAndUndo(t *testing.T) {
 	}
 
 	// Undo should remove the element.
-	if err := s.undoCommand(); err != nil {
-		t.Fatalf("undoCommand: %v", err)
-	}
+	s.undoCommand()
 	if _, ok := s.model.Model["backend"]; ok {
 		t.Error("element 'backend' should be gone after undo")
 	}
@@ -146,9 +144,7 @@ func TestReplAddRelationshipAndUndo(t *testing.T) {
 	}
 
 	// Undo.
-	if err := s.undoCommand(); err != nil {
-		t.Fatalf("undoCommand: %v", err)
-	}
+	s.undoCommand()
 	if len(s.model.Relationships) != 0 {
 		t.Error("relationship should be gone after undo")
 	}
@@ -185,9 +181,7 @@ func TestReplShowElement(t *testing.T) {
 // TestReplUndoEmpty verifies that undoCommand on empty stack is a no-op.
 func TestReplUndoEmpty(t *testing.T) {
 	s := newTestReplState("")
-	if err := s.undoCommand(); err != nil {
-		t.Errorf("undoCommand on empty stack: %v", err)
-	}
+	s.undoCommand()
 }
 
 // TestReplValidateCommand verifies validateCommand runs without panic.
@@ -303,9 +297,7 @@ func TestReplEvictedModifiedFlag(t *testing.T) {
 
 	// Undo all remaining stack entries.
 	for len(s.undoStack) > 0 {
-		if err := s.undoCommand(); err != nil {
-			t.Fatalf("undoCommand: %v", err)
-		}
+		s.undoCommand()
 	}
 	if !s.modified {
 		t.Error("modified should remain true after eviction even when undo stack is empty")

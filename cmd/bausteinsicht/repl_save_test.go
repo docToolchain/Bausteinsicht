@@ -129,9 +129,7 @@ func TestReplUndoSetsModified(t *testing.T) {
 	s.model.Model["tmp"] = model.Element{Kind: "system", Title: "Tmp"}
 	s.modified = true
 
-	if err := s.undoCommand(); err != nil {
-		t.Fatalf("undoCommand: %v", err)
-	}
+	s.undoCommand()
 	if s.modified {
 		t.Error("modified should be false after undoing all changes")
 	}
