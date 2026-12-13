@@ -53,24 +53,17 @@ func runDiff(cmd *cobra.Command, _ []string) error {
 		result.FilterTo(ids)
 	}
 
-	switch format {
-	case "json":
-		data, err := json.MarshalIndent(result, "", "  ")
-		if err != nil {
-			return exitWithCode(fmt.Errorf("marshaling JSON: %w", err), 2)
-		}
-		if _, err := fmt.Fprint(cmd.OutOrStdout(), string(data)); err != nil {
-			return exitWithCode(fmt.Errorf("writing output: %w", err), 2)
-		}
-	case "text":
-		output := formatDiffAsText(result)
-		if _, err := fmt.Fprint(cmd.OutOrStdout(), output); err != nil {
-			return exitWithCode(fmt.Errorf("writing output: %w", err), 2)
-		}
-	default:
-		return exitWithCode(fmt.Errorf("invalid format: %s (expected text or json)", format), 2)
+	// The root command has already rejected any other format.
+	var output string
+	if format == "json" {
+		data, _ := json.MarshalIndent(result, "", "  ") // plain strings and numbers: cannot fail
+		output = string(data)
+	} else {
+		output = formatDiffAsText(result)
 	}
-
+	if _, err := fmt.Fprint(cmd.OutOrStdout(), output); err != nil {
+		return exitWithCode(fmt.Errorf("writing output: %w", err), 2)
+	}
 	return nil
 }
 

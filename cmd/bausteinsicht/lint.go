@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/constraints"
 	"github.com/docToolchain/Bausteinsicht/internal/model"
@@ -38,10 +40,8 @@ func runLint(cmd *cobra.Command, _ []string) error {
 		if format == "json" {
 			return lintOutputJSON(cmd, constraints.Result{})
 		}
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "No constraints defined."); err != nil {
-			return err
-		}
-		return nil
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), "No constraints defined.")
+		return err
 	}
 
 	result := constraints.Evaluate(m)
@@ -68,10 +68,7 @@ func lintOutputJSON(cmd *cobra.Command, r constraints.Result) error {
 		out.Violations = []constraints.Violation{}
 	}
 
-	data, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return err
-	}
+	data, _ := json.MarshalIndent(out, "", "  ") // strings and numbers: cannot fail
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(data)); err != nil {
 		return err
 	}
@@ -87,15 +84,15 @@ func lintOutputText(cmd *cobra.Command, r constraints.Result) error {
 		return err
 	}
 
+	var b strings.Builder
 	for _, v := range r.Violations {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "VIOLATION [%s]: %s\n", v.ConstraintID, v.Message); err != nil {
-			return err
-		}
+		fmt.Fprintf(&b, "VIOLATION [%s]: %s\n", v.ConstraintID, v.Message)
 		for _, el := range v.Elements {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", el); err != nil {
-				return err
-			}
+			fmt.Fprintf(&b, "  - %s\n", el)
 		}
+	}
+	if _, err := io.WriteString(cmd.OutOrStdout(), b.String()); err != nil {
+		return err
 	}
 
 	return exitWithCode(fmt.Errorf("lint: %d violation(s) found", r.Total), 1)

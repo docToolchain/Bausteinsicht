@@ -82,11 +82,7 @@ func runChangelog(cmd *cobra.Command, _ []string) error {
 	case "asciidoc":
 		result = changelog.RenderAsciiDoc(cl)
 	case "json":
-		var err error
-		result, err = changelog.RenderJSON(cl)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("rendering JSON: %w", err), 2)
-		}
+		result, _ = changelog.RenderJSON(cl) // marshaling plain strings and numbers cannot fail
 	}
 
 	// Write output

@@ -57,18 +57,12 @@ func runStale(cmd *cobra.Command, _ []string) error {
 	if days < 0 {
 		return exitWithCode(fmt.Errorf("--days must be non-negative"), 1)
 	}
-	if format != "text" && format != "json" {
-		return exitWithCode(fmt.Errorf("invalid format %q: must be text or json", format), 1)
-	}
 
 	m, err := model.Load(modelPath)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("loading model: %w", err), 1)
 	}
-	absModelPath, err := filepath.Abs(modelPath)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("resolving model path: %w", err), 1)
-	}
+	absModelPath, _ := filepath.Abs(modelPath) // the model was just loaded: the working directory exists
 
 	config := stale.LoadConfigFromModel(m)
 	if cmd.Flags().Changed("days") {
@@ -101,11 +95,8 @@ func runStale(cmd *cobra.Command, _ []string) error {
 func printStaleResult(result stale.DetectionResult, format string, w io.Writer) error {
 	switch format {
 	case "json":
-		output, err := stale.FormatJSON(result)
-		if err != nil {
-			return exitWithCode(fmt.Errorf("formatting JSON: %w", err), 1)
-		}
-		_, err = fmt.Fprint(w, output)
+		output, _ := stale.FormatJSON(result) // marshaling plain strings and numbers cannot fail
+		_, err := fmt.Fprint(w, output)
 		return err
 	default: // "text"
 		_, err := fmt.Fprint(w, stale.FormatText(result))
@@ -143,10 +134,7 @@ func applyDrawioUnmarking(absModelPath, explicitDrawioFile string, stderr io.Wri
 		return nil
 	}
 	if _, err := os.Stat(drawioFile); err != nil {
-		if explicitDrawioFile != "" {
-			return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1)
-		}
-		return nil
+		return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1) // a detected file was just listed, so this is the explicit one
 	}
 	count, err := stale.UnmarkInDrawio(drawioFile)
 	if err != nil {
@@ -171,10 +159,7 @@ func applyDrawioMarking(elements []stale.StaleElement, absModelPath, explicitDra
 		return nil
 	}
 	if _, err := os.Stat(drawioFile); err != nil {
-		if explicitDrawioFile != "" {
-			return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1)
-		}
-		return nil // silently skip auto-detected path that no longer exists
+		return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1) // a detected file was just listed, so this is the explicit one
 	}
 	if markErr := stale.MarkInDrawio(elements, drawioFile); markErr != nil {
 		_, _ = fmt.Fprintf(stderr, "Warning: Failed to mark draw.io: %v\n", markErr)

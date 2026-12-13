@@ -33,6 +33,7 @@ var modelCommands = map[string][]string{
 	"overlay apply":     {"overlay", "apply", "--metrics", "m.json", "--metric", "x"},
 	"overlay list":      {"overlay", "list", "--metrics", "m.json"},
 	"show":              {"show", "x"},
+	"stale":             {"stale"},
 	"snapshot diff":     {"snapshot", "diff"},
 	"snapshot save":     {"snapshot", "save"},
 	"status":            {"status"},
@@ -79,7 +80,7 @@ func TestCommandsReportAModelThatIsTooDeep(t *testing.T) {
 	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"show", "root"}, {"export-sequence", "--no-validate"}, {"status"}} {
+	for _, args := range [][]string{{"show", "root"}, {"export-sequence", "--no-validate"}, {"status"}, {"stale"}} {
 		out, err := runIn(t, append(args, "--model", path)...)
 		if err == nil || !strings.Contains(err.Error(), "depth") {
 			t.Errorf("%v: %v %.200q", args, err, out)
