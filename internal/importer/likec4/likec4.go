@@ -239,7 +239,7 @@ func (ls *lc4State) parseViewHeader(s dsl.Stmt) (viewKey, scope, title string) {
 	title = strings.Join(args, " ")
 
 	if viewKey == "" {
-		viewKey = ls.nextAnonymousViewKey(scope)
+		viewKey = ls.nextAnonymousViewKey()
 	}
 	ls.viewKeys[viewKey]++
 
@@ -247,17 +247,14 @@ func (ls *lc4State) parseViewHeader(s dsl.Stmt) (viewKey, scope, title string) {
 }
 
 // nextAnonymousViewKey computes a deduplicated view key for a view statement
-// with no explicit key, based on its scope (or "view" if unscoped).
-func (ls *lc4State) nextAnonymousViewKey(scope string) string {
-	baseKey := "view"
-	if scope != "" {
-		baseKey = scope
-	}
-	viewKey := baseKey
+// with no explicit key ("view", "view_1", ...). Such a view has no scope,
+// because the scope is only parsed after the key.
+func (ls *lc4State) nextAnonymousViewKey() string {
+	const baseKey = "view"
 	if ls.viewKeys[baseKey] > 0 {
-		viewKey = fmt.Sprintf("%s_%d", baseKey, ls.viewKeys[baseKey])
+		return fmt.Sprintf("%s_%d", baseKey, ls.viewKeys[baseKey])
 	}
-	return viewKey
+	return baseKey
 }
 
 // applyViewBody applies a view's body statements (title, description,
@@ -397,9 +394,6 @@ func importSource(src string) (*importer.ImportResult, error) {
 	}
 	if m.Relationships == nil {
 		m.Relationships = []model.Relationship{}
-	}
-	if m.Views == nil {
-		m.Views = make(map[string]model.View)
 	}
 
 	return &importer.ImportResult{Model: m, Warnings: ls.warnings}, nil
