@@ -83,10 +83,7 @@ func LoadLock(path string) (*Lock, error) {
 // JSON encoder sorts map keys, so the file is stable and diff-friendly.
 func SaveLock(path string, l *Lock) error {
 	l.Version = lockVersion
-	data, err := json.MarshalIndent(l, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling lock file: %w", err)
-	}
+	data, _ := json.MarshalIndent(l, "", "  ") // cannot fail: a lock holds only strings, numbers and maps with string keys
 	return writeFileAtomic(path, append(data, '\n'))
 }
 
@@ -97,39 +94,17 @@ func hashHex(data []byte) string {
 }
 
 // writeFileAtomic writes data to path through a temp file in the same
-// directory, with 0600 permissions.
+// directory, with 0600 permissions; the directory is created (0700) if it is
+// not there.
 func writeFileAtomic(path string, data []byte) error {
 	path, err := model.ResolveWriteTarget(path)
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Chmod(name, 0o600); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
+	return model.WriteFileAtomic(path, ".tmp-*", data)
 }
 
 // ValidateSources checks the remote model references of a configuration without

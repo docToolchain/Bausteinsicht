@@ -26,10 +26,14 @@ type Watcher struct {
 	syncMu    sync.Mutex // serializes sync execution to prevent concurrent onChange calls
 }
 
+// newFsWatcher creates the watcher of the file system; a variable so that a test
+// can make it fail (the system has run out of watches, say).
+var newFsWatcher = fsnotify.NewWatcher
+
 // New creates a Watcher that monitors the given files. The onChange callback
 // is invoked after the debounce duration elapses following a write event.
 func New(files []string, debounce time.Duration, onChange OnChange) (*Watcher, error) {
-	fsw, err := fsnotify.NewWatcher()
+	fsw, err := newFsWatcher()
 	if err != nil {
 		return nil, err
 	}

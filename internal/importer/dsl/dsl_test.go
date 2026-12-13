@@ -436,3 +436,63 @@ func TestParser_CollectArgs(t *testing.T) {
 		t.Errorf("CollectArgs() = %v, want [a b]", args)
 	}
 }
+
+func tokensOf(t *testing.T, src string) *Parser {
+	t.Helper()
+	toks, err := Tokenize(src, func(c rune) bool { return c >= 'a' && c <= 'z' }, func(s *Scanner, line int) (Token, error) {
+		var sb strings.Builder
+		ScanIdentBody(s, &sb)
+		return Token{Kind: Ident, Val: sb.String(), Line: line}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Parser{Toks: toks}
+}
+
+func failingParseOne(*Parser) (*Stmt, error) { return nil, errTest }
+
+var errTest = &testError{"boom"}
+
+type testError struct{ msg string }
+
+func (e *testError) Error() string { return e.msg }
+
+func TestParserPassesTheErrorsOfTheStatementParser(t *testing.T) {
+	// ParseStmts, ParseAll, ParseBlock, OptBlock and FinishStmt each hand the error on.
+	if _, err := tokensOf(t, "a").ParseAll(failingParseOne); err != errTest {
+		t.Errorf("ParseAll: %v", err)
+	}
+	if _, err := tokensOf(t, "{ a }").ParseBlock(failingParseOne); err != errTest {
+		t.Errorf("ParseBlock: %v", err)
+	}
+	if err := tokensOf(t, "{ a }").OptBlock(&Stmt{}, failingParseOne); err != errTest {
+		t.Errorf("OptBlock: %v", err)
+	}
+	if _, err := tokensOf(t, "{ a }").FinishStmt(&Stmt{}, failingParseOne); err != errTest {
+		t.Errorf("FinishStmt: %v", err)
+	}
+	// A block without an opening brace is nothing, and the statement keeps its body empty.
+	if stmts, err := tokensOf(t, "a").ParseBlock(ParseOneStmt); stmts != nil || err != nil {
+		t.Errorf("no block: %v %v", stmts, err)
+	}
+}
+
+func TestParseOneStmtOnOddInput(t *testing.T) {
+	// A stray block is parsed and dropped; an error inside it is an error of the file; an arrow starts a relationship.
+	stmts, err := ParseAllStmts(tokensOf(t, "{ a }\nb -> c d"))
+	if err != nil || len(stmts) != 1 || !stmts[0].IsRel || stmts[0].RelTo != "c" {
+		t.Errorf("stray block and relationship: %+v %v", stmts, err)
+	}
+	if stmts, err := ParseAllStmts(tokensOf(t, "-> target label")); err != nil || len(stmts) != 1 || !stmts[0].IsRel || stmts[0].RelTo != "target" {
+		t.Errorf("an arrow without a source: %+v %v", stmts, err)
+	}
+	// Characters that start no token are skipped.
+	toks, err := Tokenize("#a", func(c rune) bool { return c == 'a' }, func(s *Scanner, line int) (Token, error) {
+		s.Consume()
+		return Token{Kind: Ident, Val: "a", Line: line}, nil
+	})
+	if err != nil || len(toks) == 0 || toks[0].Val != "a" {
+		t.Errorf("a character that starts no token is skipped: %+v %v", toks, err)
+	}
+}
