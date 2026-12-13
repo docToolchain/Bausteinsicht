@@ -109,9 +109,7 @@ func (g *Generator) Generate() string {
 
 	doc.Indent(2)
 	var buf bytes.Buffer
-	if _, err := doc.WriteTo(&buf); err != nil {
-		return ""
-	}
+	_, _ = doc.WriteTo(&buf) // cannot fail: a bytes.Buffer takes every write
 	return buf.String()
 }
 
