@@ -24,6 +24,7 @@ var ConstraintRules = []string{
 	ruleAllowedRelationship,
 	ruleMaxDepth,
 	"no-circular-dependency",
+	"no-outgoing-dependency",
 	ruleNoRelationship,
 	ruleRequiredField,
 	ruleTechnologyAllowed,
@@ -54,6 +55,7 @@ var constraintFields = map[string][]string{
 	ruleRequiredField:        {keyElementKind, "tag", "field"},
 	ruleMaxDepth:             {"max"},
 	"no-circular-dependency": {},
+	"no-outgoing-dependency": {"from", keyFromTag, keyFromKind, keyFromTags, keyFromKinds},
 	ruleTechnologyAllowed:    {keyElementKind, "tag", "technologies"},
 }
 
