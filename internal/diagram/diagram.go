@@ -311,8 +311,8 @@ func UnmappedKinds(m *model.BausteinsichtModel, viewKey string) ([]string, error
 	seen := map[string]bool{}
 	var kinds []string
 	for _, id := range resolved {
-		elem := flat[id]
-		if elem == nil || seen[elem.Kind] {
+		elem := flat[id] // every resolved ID is in the flat model
+		if seen[elem.Kind] {
 			continue
 		}
 		seen[elem.Kind] = true
@@ -423,10 +423,7 @@ func resolveBoundary(view model.View, flat map[string]*model.Element, spec *mode
 // Mermaid: 4-space base indent, 4-space nesting).
 func writeScopeSection(b *strings.Builder, view model.View, bnd boundary, inside []elemEntry, outerIndent, innerIndent string, esc textEscaper) {
 	if view.Scope == "" {
-		for _, e := range inside {
-			writeC4Element(b, e, outerIndent, esc)
-		}
-		return
+		return // nothing is inside a boundary that does not exist (partitionElements)
 	}
 	fmt.Fprintf(b, "%s%s(%s, \"%s\") {\n", outerIndent, bnd.Macro, sanitizeID(view.Scope), esc(bnd.Title))
 	for _, e := range inside {
