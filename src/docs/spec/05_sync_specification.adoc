@@ -713,6 +713,21 @@ The boxes sit below the content of the page: when a box is created, its `y` is t
 
 The sync time in the metadata box (`Last synced: YYYY-MM-DD HH:MM`) is the time of the last sync that changed the page. A sync that changes nothing on a page leaves the page, and so the diagram file, byte-identical, however much later it runs: the time is neither compared nor rewritten on its own. It is written when the box is created, when the other text of the box changes (title, description, source, repository, author), and when the sync changed anything else on the page (the page is compared before and after, without the metadata box); the summary then counts the page as updated. An idempotent sync therefore prints `Already in sync. No changes.`, does not make a running `watch` run again and leaves no diff in git (#731, #761).
 
+=== Diagram File Format
+
+Bausteinsicht writes the `.drawio` file in draw.io's own serialization format, so that a file touched only by draw.io and a file touched only by sync are byte-for-byte the same and never fight each other in git (#851). Two rules of draw.io's serializer that the Go XML writer (`beevik/etree`) does not follow on its own are reproduced:
+
+* **Self-closing tags carry a space before the slash** — `<mxCell ... />`, not `<mxCell .../>`. `SaveDocument` applies this (`drawioSelfClose`) as a byte pass over the serialized XML, after escaping, and leaves the contents of comments and `CDATA` sections untouched.
+* **`id` is the last attribute of a `<UserObject>` / `<object>`** — every `<object>` that sync creates (element shapes, the back-nav button, doc-link icons, the metadata and legend boxes) writes `id` after its other attributes, because draw.io re-orders it to the end on the next save otherwise.
+
+[IMPORTANT]
+====
+The first `sync` or `watch` of a diagram that was last written by an older Bausteinsicht (before #851) rewrites every self-closing tag in the file from `/>` to ` />` in one pass.
+This produces a single, one-time, whitespace-only diff per project the first time it is synced after upgrading.
+It is expected and harmless; after it, diffs are content-only again.
+Reviewers of that first commit can ignore the whitespace with `git show -w` / `git diff -w`.
+====
+
 === Edge Cases
 
 ==== Element appears in multiple views
