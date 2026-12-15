@@ -1556,8 +1556,9 @@ func createBackNavButton(
 
 	obj := root.CreateElement("object")
 	obj.CreateAttr(fieldLabel, "&larr; "+parentTitle)
-	obj.CreateAttr("id", navCellID)
 	obj.CreateAttr("link", "data:page/id,view-"+parentViewID)
+	// id last, as draw.io serializes the UserObject (see createDocIcon / #851).
+	obj.CreateAttr("id", navCellID)
 
 	cell := obj.CreateElement("mxCell")
 	cell.CreateAttr("style", "rounded=1;fillColor=#f8cecc;strokeColor=#b85450;html=1;fontSize=10;")
