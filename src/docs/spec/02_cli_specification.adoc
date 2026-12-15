@@ -184,7 +184,7 @@ These flags are available on all subcommands via persistent flags on the root co
 | `false`
 |===
 
-NOTE: `--version` is a root-level flag only, not a global flag. It is used as `bausteinsicht --version` and prints the version string.
+NOTE: `--version` is a root-level flag only, not a global flag. It is used as `bausteinsicht --version` and prints the version string. Release builds use the injected version, installations from a versioned Go module use that module version, and local builds report `dev-<revision>` when Go includes the Git revision. Builds without version or revision metadata still report `dev`.
 
 === Auto-Detection Behavior
 
