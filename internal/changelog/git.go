@@ -26,11 +26,6 @@ func LoadModelAtGitRef(modelPath, gitRef string) (*model.BausteinsichtModel, err
 		return nil, fmt.Errorf("loading model from git ref %q: %w", gitRef, err)
 	}
 
-	// Store metadata for changelog generation
-	if m == nil {
-		m = &model.BausteinsichtModel{}
-	}
-
 	return m, nil
 }
 
@@ -135,30 +130,20 @@ func GetCommitInfo(gitRef string) (*CommitInfo, error) {
 		return nil, err
 	}
 
-	git, err := gitPath()
-	if err != nil {
-		return nil, fmt.Errorf("git not available: %w", err)
-	}
-
-	// Get author
-	authorCmd := exec.Command(git, "log", "-1", "--format=%an", hash)
-	authorOut, err := authorCmd.Output()
+	authorOut, err := runGit("log", "-1", "--format=%an", hash)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get commit author: %w", err)
 	}
-
-	// Get message
-	msgCmd := exec.Command(git, "log", "-1", "--format=%s", hash)
-	msgOut, err := msgCmd.Output()
+	msgOut, err := runGit("log", "-1", "--format=%s", hash)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get commit message: %w", err)
 	}
 
 	return &CommitInfo{
 		Hash:      hash,
-		Author:    strings.TrimSpace(string(authorOut)),
+		Author:    authorOut,
 		Date:      date,
-		Message:   strings.TrimSpace(string(msgOut)),
+		Message:   msgOut,
 		Timestamp: date.Unix(),
 	}, nil
 }
