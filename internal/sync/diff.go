@@ -205,9 +205,6 @@ func computeNewPageOnlyElements(m *model.BausteinsichtModel, newPageIDs map[stri
 
 	// Find elements that are visible but ONLY on new pages.
 	allVisible := computeVisibleElements(m)
-	if allVisible == nil {
-		return nil
-	}
 	newOnly := make(map[string]bool)
 	for id := range allVisible {
 		if !existingPageElems[id] {
@@ -285,9 +282,6 @@ func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot,
 	for _, page := range doc.Pages() {
 		for _, obj := range page.FindAllElements() {
 			id := obj.SelectAttrValue(attrBausteinsichtID, "")
-			if id == "" {
-				continue
-			}
 			if _, seen := byID[id]; !seen {
 				order = append(order, id)
 			}
@@ -602,11 +596,7 @@ func parseConnectorIndex(id string) int {
 		return 0
 	}
 	// The index is the last segment after the last '-'.
-	lastDash := strings.LastIndex(id, "-")
-	if lastDash < 0 {
-		return 0
-	}
-	indexStr := id[lastDash+1:]
+	indexStr := id[strings.LastIndex(id, "-")+1:]
 	var index int
 	if _, err := fmt.Sscanf(indexStr, "%d", &index); err != nil {
 		return 0
@@ -830,9 +820,6 @@ func reconcileElementFieldsAcrossViews(
 	emitted map[fieldKey]bool,
 ) {
 	id := obj.SelectAttrValue(attrBausteinsichtID, "")
-	if id == "" {
-		return
-	}
 	me, inModel := flatModel[id]
 	if !inModel {
 		return

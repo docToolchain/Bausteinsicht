@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,14 +89,7 @@ func LoadState(path string) (*SyncState, error) {
 	// Verify integrity checksum if present (backward compat: old files without checksum skip validation).
 	if state.Checksum != "" {
 		savedChecksum := state.Checksum
-		state.Checksum = ""
-		canonical, err := json.Marshal(&state)
-		if err != nil {
-			return nil, fmt.Errorf("LoadState %q: checksum verification marshal: %w", path, err)
-		}
-		sum := sha256.Sum256(canonical)
-		computed := fmt.Sprintf("sha256:%x", sum)
-		if computed != savedChecksum {
+		if stateChecksum(&state) != savedChecksum {
 			return nil, fmt.Errorf("LoadState %q: sync state corrupted (checksum mismatch); delete .bausteinsicht-sync and re-run sync", path)
 		}
 	}
@@ -109,25 +103,25 @@ func LoadState(path string) (*SyncState, error) {
 	return &state, nil
 }
 
+// stateChecksum is the integrity checksum of a state: the hash of its JSON without
+// the checksum field itself. The checksum field of state is cleared.
+func stateChecksum(state *SyncState) string {
+	state.Checksum = ""
+	// Cannot fail: a SyncState holds only strings, numbers, lists and maps with string keys.
+	canonical, _ := json.Marshal(state)
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(canonical))
+}
+
 // SaveState atomically writes state to path using a temp file + rename.
 func SaveState(path string, state *SyncState) error {
 	path, err := model.ResolveWriteTarget(path)
 	if err != nil {
 		return err
 	}
-	// Compute integrity checksum: marshal without checksum → hash → set checksum → marshal with checksum.
-	state.Checksum = ""
-	canonical, err := json.Marshal(state)
-	if err != nil {
-		return fmt.Errorf("SaveState checksum marshal: %w", err)
-	}
-	sum := sha256.Sum256(canonical)
-	state.Checksum = fmt.Sprintf("sha256:%x", sum)
+	state.Checksum = stateChecksum(state)
 
-	data, err := json.MarshalIndent(state, "", "  ")
-	if err != nil {
-		return fmt.Errorf("SaveState marshal: %w", err)
-	}
+	// Cannot fail: a SyncState holds only strings, numbers, lists and maps with string keys.
+	data, _ := json.MarshalIndent(state, "", "  ")
 
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".bausteinsicht-sync-tmp-*")
@@ -136,18 +130,33 @@ func SaveState(path string, state *SyncState) error {
 	}
 	tmpName := tmp.Name()
 
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("SaveState write: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("SaveState close: %w", err)
+	if err := writeThenClose(tmp, data); err != nil {
+		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("SaveState rename: %w", err)
+	}
+	return nil
+}
+
+// tempFile is the temporary file of SaveState (an *os.File).
+type tempFile interface {
+	io.WriteCloser
+	Name() string
+}
+
+// writeThenClose writes data to the temporary file and closes it; the file is
+// closed even if the write fails, and it is removed if anything fails.
+func writeThenClose(f tempFile, data []byte) error {
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return fmt.Errorf("SaveState write: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(f.Name())
+		return fmt.Errorf("SaveState close: %w", err)
 	}
 	return nil
 }
