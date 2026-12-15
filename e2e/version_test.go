@@ -13,6 +13,10 @@ func TestVersionReportsBuildRevision(t *testing.T) {
 		t.Fatalf("read build information: %v", err)
 	}
 	for _, setting := range info.Settings {
+		// Go can omit linker flags from build info when trimpath is enabled.
+		if setting.Key == "-trimpath" && setting.Value == "true" {
+			t.Skip("trimpath build may hide an explicit version")
+		}
 		if setting.Key == "-ldflags" && strings.Contains(setting.Value, "main.version=") {
 			t.Skip("binary was built with an explicit version")
 		}
