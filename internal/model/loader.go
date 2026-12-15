@@ -88,32 +88,20 @@ func extractElementOrder(data []byte) []string {
 		return nil
 	}
 
-	// Stream-decode the elements object to capture key order.
+	// Stream-decode the elements object to capture key order. The text is valid
+	// JSON (it was decoded above), so the tokens cannot fail.
 	dec := json.NewDecoder(bytes.NewReader(elemsRaw))
-	tok, err := dec.Token() // consume opening '{'
-	if err != nil {
-		return nil
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
+	if tok, _ := dec.Token(); tok != json.Delim('{') {
 		return nil
 	}
 
 	var order []string
 	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
-			break
-		}
-		key, ok := tok.(string)
-		if !ok {
-			continue
-		}
-		order = append(order, key)
+		key, _ := dec.Token() // the key of an object is a string
+		order = append(order, key.(string))
 		// Skip the value (the element kind object).
 		var discard json.RawMessage
-		if err := dec.Decode(&discard); err != nil {
-			break
-		}
+		_ = dec.Decode(&discard)
 	}
 	return order
 }

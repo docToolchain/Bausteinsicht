@@ -52,7 +52,7 @@ func LockModel(path string) (unlock func(), err error) {
 	}
 	// The path could have been swapped between the check and the open: the opened
 	// file must be the regular file the path names.
-	if err := mustBeTheRegularFile(f, lockPath); err != nil {
+	if err := verifyLockFile(f, lockPath); err != nil {
 		_ = f.Close()
 		return nil, err
 	}
@@ -81,6 +81,10 @@ func LockModel(path string) (unlock func(), err error) {
 	}
 	return func() { _ = f.Close() }, nil // closing the file releases the lock
 }
+
+// verifyLockFile is mustBeTheRegularFile; a variable so that a test can make the
+// check fail, which a swap of the path between the two checks would do.
+var verifyLockFile = mustBeTheRegularFile
 
 // mustBeTheRegularFile checks that f is a regular file and the one lockPath
 // names now (not a symbolic link that was put there after the first check).
