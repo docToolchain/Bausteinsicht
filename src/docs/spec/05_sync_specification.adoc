@@ -49,6 +49,14 @@ In draw.io, the ID is stored in two places for reliability:
 When views are used, cell IDs are scoped to ensure file-wide uniqueness: `<viewID>--<elementID>` (e.g., `context--customer`).
 The `bausteinsicht_id` attribute always stores the un-scoped element ID.
 
+===== Cell ID Normalization
+
+A shape drawn by hand in draw.io, or one whose cell ID draw.io reassigned, carries draw.io's own random ID (e.g. `x1`) instead of the `<viewID>--<elementID>` convention, even though its `bausteinsicht_id` is correct.
+Forward sync builds connector endpoints and parent references from the convention, so at the start of each page's render it renames every element cell whose ID is not the convention to `<viewID>--<bausteinsicht_id>`, and moves its sub-cells, doc-link icons and the connectors (and their labels) that start or end at it to the new ID, so that edges to a drawn element resolve instead of dangling (#847).
+
+If the convention ID is already occupied by another cell, the drawn cell is left unchanged and the run warns, naming the element and the ID; its edges may dangle until the occupying cell is renamed or removed.
+When the occupying cell carries the *same* `bausteinsicht_id` (a duplicate), that case is reported by the duplicate-ID warning described next instead.
+
 ===== Duplicate bausteinsicht_id Handling
 
 An element is normally drawn on several view pages with the same `bausteinsicht_id`; a duplicate on the *same* page (a copy-paste) is not another view: the first occurrence on a page wins during draw.io element extraction.

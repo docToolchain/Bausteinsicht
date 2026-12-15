@@ -19,7 +19,9 @@ import (
 //
 // The element is nested into the model directly here (standing in for a correct
 // reverse-add) so the scenario is isolated to the forward pass; the draw.io
-// cell keeps the random id a hand-drawn shape would have.
+// cell keeps the random id a hand-drawn shape would have. Reverse-add storing a
+// drawn nested element under a flat dotted key that does not resolve is tracked
+// in #864; remove this manual nesting once that is fixed.
 func TestForwardSyncEdgeToDrawnElementResolves(t *testing.T) {
 	bin := buildBinary(t)
 	dir := t.TempDir()
@@ -55,10 +57,11 @@ func TestForwardSyncEdgeToDrawnElementResolves(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Nest the element into the model (standing in for a correct reverse-add),
-	// so its dot-path id onlineshop.recommendations resolves; it is now on the
-	// page only as the drawn "x1" cell. onlineshop.* is wildcarded into the
-	// containers view, so the element and its connector render there.
+	// Nest the element into the model (standing in for a correct reverse-add,
+	// tracked in #864), so its dot-path id onlineshop.recommendations resolves;
+	// it is now on the page only as the drawn "x1" cell. onlineshop.* is
+	// wildcarded into the containers view, so the element and its connector
+	// render there.
 	modelPath := dir + "/architecture.jsonc"
 	src, err := os.ReadFile(modelPath)
 	if err != nil {

@@ -1,6 +1,7 @@
 package drawio
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -28,25 +29,25 @@ func (d *Document) RenameElement(oldID, newID string) int {
 // "x1"), so forward sync — which builds connector endpoints and parent refs
 // from the convention — would otherwise emit dangling edges that reference a
 // cell id that does not exist (#847). It returns how many cells it renamed.
-func (p *Page) NormalizeCellIDs() int {
+func (p *Page) NormalizeCellIDs() (int, []string) {
 	root := p.Root()
 	if root == nil {
-		return 0
+		return 0, nil
 	}
 	scope := strings.TrimPrefix(p.ID(), "view-") + "--"
 
-	// Every cell ID currently on the page, so a normalization never renames a
-	// cell onto an ID another cell already occupies (which would create a
-	// duplicate ID). Such a clash only arises when the same bausteinsicht_id is
-	// carried by two cells — a duplicate the model should not contain — and is
-	// reported elsewhere; here we simply leave the clashing cell untouched.
-	existing := map[string]bool{}
+	// Every cell ID currently on the page, mapped to the bausteinsicht_id of the
+	// cell that holds it (empty for a cell that carries none), so a normalization
+	// never renames a cell onto an ID another cell already occupies — which would
+	// create a duplicate ID.
+	occupantBID := map[string]string{}
 	for _, el := range root.FindElements(".//*[@id]") {
-		existing[el.SelectAttrValue("id", "")] = true
+		occupantBID[el.SelectAttrValue("id", "")] = el.SelectAttrValue("bausteinsicht_id", "")
 	}
 
 	ids := map[string]string{} // old cell ID → new (convention) cell ID
 	claimed := map[string]bool{}
+	var warnings []string
 	for _, obj := range root.SelectElements("object") {
 		b := obj.SelectAttrValue("bausteinsicht_id", "")
 		if b == "" {
@@ -54,19 +55,33 @@ func (p *Page) NormalizeCellIDs() int {
 		}
 		cur := obj.SelectAttrValue("id", "")
 		want := scope + b
-		if cur != "" && cur != want && !existing[want] && !claimed[want] {
-			ids[cur] = want
-			claimed[want] = true
+		if cur == "" || cur == want {
+			continue
 		}
+		if occupant, taken := occupantBID[want]; taken || claimed[want] {
+			// want is occupied. If the occupier carries the same bausteinsicht_id
+			// it is a duplicate element — the model should not contain one and it
+			// is reported elsewhere. Any other occupier (an unmanaged or
+			// differently-named cell) silently blocked the drawn element and left
+			// its edges dangling before this guard warned (#847 review); name it
+			// so the user can rename or remove the occupying cell.
+			if taken && occupant != b {
+				warnings = append(warnings, fmt.Sprintf(
+					"drawn element %q (bausteinsicht_id %q) cannot take its convention id %q: "+
+						"another cell already uses that id; edges to this element will dangle "+
+						"until that cell is renamed or removed", cur, b, want))
+			}
+			continue
+		}
+		ids[cur] = want
+		claimed[want] = true
 	}
 	renamed := len(ids)
 	if renamed == 0 {
-		return 0
+		return 0, warnings
 	}
-	followSubCells(root, ids)
-	renameConnectorCells(root, ids)
-	applyCellIDs(root, ids)
-	return renamed
+	rewriteIDGraph(root, ids)
+	return renamed, warnings
 }
 
 func (p *Page) renameElement(oldID, newID string) int {
@@ -76,9 +91,7 @@ func (p *Page) renameElement(oldID, newID string) int {
 	}
 	ids := map[string]string{} // old cell ID → new cell ID
 	renamed := renameElementCells(root, oldID, newID, strings.TrimPrefix(p.ID(), "view-")+"--", ids)
-	followSubCells(root, ids)
-	renameConnectorCells(root, ids)
-	applyCellIDs(root, ids)
+	rewriteIDGraph(root, ids)
 	return renamed
 }
 
@@ -110,7 +123,7 @@ func followSubCells(root *etree.Element, ids map[string]string) {
 		changed = false
 		for _, el := range cellsOf(root) {
 			id := el.SelectAttrValue("id", "")
-			parent := el.SelectAttrValue("parent", "")
+			parent := cellParent(el)
 			if id == "" || ids[id] != "" || ids[parent] == "" || !strings.Contains(id, parent) {
 				continue
 			}
@@ -118,6 +131,36 @@ func followSubCells(root *etree.Element, ids map[string]string) {
 			changed = true
 		}
 	}
+}
+
+// cellParent returns the mxGraph parent of a cell. A bare <mxCell> carries its
+// own "parent" attribute; an <object> wrapper does not — its parent sits on the
+// inner <mxCell>. Reading through to that inner parent lets followSubCells
+// rename an <object> that hangs on a renamed cell (e.g. a doc-link icon whose
+// inner mxCell has parent="x1"), whose id would otherwise keep the old cell id
+// and leave the next sync to recreate a duplicate icon (#847).
+func cellParent(el *etree.Element) string {
+	if p := el.SelectAttrValue("parent", ""); p != "" {
+		return p
+	}
+	if el.Tag == "object" {
+		if cell := el.SelectElement("mxCell"); cell != nil {
+			return cell.SelectAttrValue("parent", "")
+		}
+	}
+	return ""
+}
+
+// rewriteIDGraph propagates the element-cell renames in ids to everything that
+// hangs on them, then writes the new ids and links. followSubCells runs twice
+// on purpose: first for the sub-cells and icons of the renamed element cells,
+// then again after renameConnectorCells so the labels parented to a renamed
+// connector (e.g. "<connector>-tech") move to the connector's new id too (#847).
+func rewriteIDGraph(root *etree.Element, ids map[string]string) {
+	followSubCells(root, ids)
+	renameConnectorCells(root, ids)
+	followSubCells(root, ids)
+	applyCellIDs(root, ids)
 }
 
 // renameConnectorCells gives the connectors at renamed cells their new IDs
