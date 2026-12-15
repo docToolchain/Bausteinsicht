@@ -75,7 +75,7 @@ Bausteinsicht watches both files and syncs automatically on save. Press `Ctrl+C`
 
 === The Architecture Model
 
-The model file (`architecture.jsonc`) is a JSONC file with four sections.
+The model file (`architecture.jsonc`) is a JSONC file with four main sections.
 
 ==== Specification
 
@@ -150,6 +150,81 @@ Connections between elements:
 
 Views define which elements appear on each diagram page.
 See <<views>> for details.
+
+[[as-is-to-be]]
+==== As-is and to-be snapshots
+
+To compare a current architecture with a proposal, add the optional top-level
+`asIs` and `toBe` sections. Both are snapshots: each has an `elements` map
+and a `relationships` array. Use the same element IDs for elements that
+represent the same thing in both snapshots.
+
+The main `model` and top-level `relationships` are separate from these
+snapshots. `diff` compares the two snapshots, not the main model against
+`toBe`. Normal view rendering and exports still use the main model and
+relationships. To export the proposed architecture, put the proposed elements
+and relationships in the main sections of a separate model file and export
+that file. `diff --view <key>` filters the changes to the named view; it does
+not switch the model that exports use.
+
+In this example, the main model still connects the API to the database.
+The proposal adds a cache and replaces that connection.
+
+[source,json]
+----
+{
+  "specification": {
+    "elements": { "container": { "notation": "Container" } },
+    "relationships": { "uses": { "notation": "uses" } }
+  },
+  "model": {
+    "api": { "kind": "container", "title": "API" },
+    "database": { "kind": "container", "title": "Database" }
+  },
+  "relationships": [
+    { "from": "api", "to": "database", "kind": "uses" }
+  ],
+  "views": {
+    "context": { "title": "Current architecture", "include": ["api", "database"] }
+  },
+  "asIs": {
+    "elements": {
+      "api": { "kind": "container", "title": "API" },
+      "database": { "kind": "container", "title": "Database" }
+    },
+    "relationships": [
+      { "from": "api", "to": "database", "kind": "uses" }
+    ]
+  },
+  "toBe": {
+    "elements": {
+      "api": { "kind": "container", "title": "API" },
+      "database": { "kind": "container", "title": "Database" },
+      "cache": { "kind": "container", "title": "Cache" }
+    },
+    "relationships": [
+      { "from": "api", "to": "cache", "kind": "uses" }
+    ]
+  }
+}
+----
+
+Save it as `architecture.jsonc` and run `bausteinsicht diff --model architecture.jsonc`:
+
+[listing]
+----
+Architecture Diff
+=================
+
+Added (1):
+  + cache                [container] "Cache"
+
+Added Relationships (1):
+  + api → cache
+
+Removed Relationships (1):
+  - api → database
+----
 
 === Adding Elements and Relationships
 
@@ -519,6 +594,9 @@ See the link:../spec/02_cli_specification.html[CLI Specification] for full comma
 
 | `bausteinsicht validate`
 | Validate model without syncing
+
+| `bausteinsicht diff`
+| Compare <<as-is-to-be,as-is and to-be snapshots>>
 
 | `bausteinsicht watch`
 | Continuously sync on file changes
