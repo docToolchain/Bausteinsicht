@@ -199,7 +199,7 @@ Every command prints these messages as written, without a prefix: they all use o
 
 === Concurrent Use
 
-Commands that change the model (`add element|relationship|view|specification|add-from-pattern`, `update`, `rename`, `remove`, `sync`, and every sync cycle of `watch`) hold an exclusive operating-system file lock on `<model>.lock` from before they read the model until after they have written it, so parallel runs no longer overwrite each other's changes (#712). The system releases the lock when the process ends, however it ends, and keeps it while the process is suspended, so there is no time limit and no takeover. A waiting command retries for up to 30 seconds and then fails with exit code 2, naming the lock file and the process that holds it. The lock file stays after the command (it holds only the process ID of the last owner); it can be added to `.gitignore`. The lock path must be a regular file; a symbolic link there is refused. The lock is advisory and does **not** cover `repl` (its save writes the whole session), `import --force` (it replaces the output file without taking the lock, so importing over a model that another command is changing can lose either write) and programs that edit the file directly.
+Commands that change the model (`add element|relationship|view|specification|add-from-pattern`, `update`, `rename`, `remove`, `sync`, and every sync cycle of `watch`) hold an exclusive operating-system file lock on `<model>.lock` from before they read the model until after they have written it, so parallel runs no longer overwrite each other's changes (#712). The system releases the lock when the process ends, however it ends, and keeps it while the process is suspended, so there is no time limit and no takeover. A waiting command retries for up to 30 seconds and then fails with exit code 2, naming the lock file and the process that holds it. The lock file stays after the command (it holds only the process ID of the last owner); `init` adds `*.jsonc.lock` to `.gitignore`, and in an existing project the line can be added by hand. The lock path must be a regular file; a symbolic link there is refused. The lock is advisory and does **not** cover `repl` (its save writes the whole session), `import --force` (it replaces the output file without taking the lock, so importing over a model that another command is changing can lose either write) and programs that edit the file directly.
 
 === Writing Files
 
@@ -240,9 +240,11 @@ Initializes a new Bausteinsicht project in the current directory by creating a s
 * `architecture.drawio` -- initial diagram generated via forward sync
 * `.bausteinsicht-sync` -- sync state file
 
+`init` also makes sure `.gitignore` ignores the model lock file (`*.jsonc.lock`, see "Concurrent Use" above): it creates `.gitignore` with that pattern, appends the pattern to an existing `.gitignore` that does not list it yet (keeping its content), or leaves a `.gitignore` that already lists it unchanged (#869). The pattern does not match `bausteinsicht.lock`, which is committed.
+
 **Behavior:**
 
-* If any of the four files already exist, the command aborts with exit code 2.
+* If any of the four files already exist, the command aborts with exit code 2. An existing `.gitignore` is not a reason to abort.
 * After writing the model and template, an initial forward sync is performed to generate the draw.io diagram.
 * A page is created for each view defined in the sample model.
 
@@ -260,10 +262,13 @@ Initialized Bausteinsicht project:
   - template.drawio
   - architecture.drawio
   - .bausteinsicht-sync
+  - .gitignore (created: ignores *.jsonc.lock)
 
 $ bausteinsicht init --format json
-{"files":["architecture.jsonc","template.drawio","architecture.drawio",".bausteinsicht-sync"],"success":true}
+{"files":["architecture.jsonc","template.drawio","architecture.drawio",".bausteinsicht-sync"],"gitignore":"created","success":true}
 ----
+
+`gitignore` is `created`, `updated` or `unchanged`. The text output lists `.gitignore` only when it was created or updated.
 
 ==== `bausteinsicht validate`
 

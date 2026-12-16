@@ -45,7 +45,8 @@ ifndef::imagesdir[:imagesdir: ../../images]
 4. Bausteinsicht creates the default draw.io template (`template.drawio`).
 5. Bausteinsicht runs an initial forward sync to generate `architecture.drawio`.
 6. Bausteinsicht writes the `.bausteinsicht-sync` state file.
-7. The architect opens the model in an IDE, which provides autocompletion and validation via the JSON Schema.
+7. Bausteinsicht makes sure `.gitignore` ignores the model lock file (`*.jsonc.lock`): it creates the file, or appends the pattern to an existing one that lacks it.
+8. The architect opens the model in an IDE, which provides autocompletion and validation via the JSON Schema.
 
 ==== Activity Diagram
 
