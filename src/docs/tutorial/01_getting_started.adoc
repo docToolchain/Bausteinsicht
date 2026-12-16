@@ -38,6 +38,7 @@ Initialized Bausteinsicht project:
   - template.drawio
   - architecture.drawio
   - .bausteinsicht-sync
+  - .gitignore (created: ignores *.jsonc.lock)
 
 Next steps:
   1. Edit architecture.jsonc to define your architecture
@@ -63,6 +64,8 @@ Four files appear, each with a clear job:
 | `.bausteinsicht-sync`
 | **Sync memory.** A checksummed snapshot of the last synced state, so the next sync knows what changed on which side. Commit it together with the other files.
 |===
+
+`init` also adds `*.jsonc.lock` to `.gitignore` (creating it if there is none). From the first `sync` on, `architecture.jsonc.lock` sits next to the model: commands that change the model lock it so that two of them cannot overwrite each other. That file holds nothing worth keeping, so it stays out of Git; commit the four files above.
 
 The scaffolded model is not empty — it ships a complete example: an online shop with a customer, a back-office user, web and mobile frontends, an API with components, database, cache, message queue, and two external systems (payment provider, e-mail service). That gives you something real to explore before you replace it with your own architecture.
 

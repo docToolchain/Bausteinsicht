@@ -117,13 +117,20 @@ func runInit(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("writing %s: %w", defaultSyncState, err), 2)
 	}
 
+	// Keep the model lock file out of version control (#869).
+	gitignore, err := ensureLockIgnored(gitignoreFile)
+	if err != nil {
+		return exitWithCode(err, 2)
+	}
+
 	// Output result.
 	createdFiles := []string{defaultModelFile, defaultTemplFile, defaultDrawioFile, defaultSyncState}
 
 	if format == "json" {
 		out := map[string]interface{}{
-			"success": true,
-			"files":   createdFiles,
+			"success":   true,
+			"files":     createdFiles,
+			"gitignore": gitignore,
 		}
 		data, _ := json.Marshal(out)
 		fmt.Println(string(data))
@@ -131,6 +138,9 @@ func runInit(cmd *cobra.Command, _ []string) error {
 		fmt.Println("Initialized Bausteinsicht project:")
 		for _, f := range createdFiles {
 			fmt.Printf("  - %s\n", f)
+		}
+		if gitignore != "unchanged" {
+			fmt.Printf("  - %s (%s: ignores %s)\n", gitignoreFile, gitignore, lockIgnorePattern)
 		}
 		fmt.Println()
 		fmt.Println("Next steps:")
