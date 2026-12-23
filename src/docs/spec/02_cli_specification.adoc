@@ -134,6 +134,10 @@ See link:01_use_cases.html[Use Cases] for the functional overview of all CLI com
 | Compute hierarchical layout and write positions back to draw.io
 | Implemented
 
+| `bausteinsicht repair-boxes`
+| Refit element text fields to their (hand-resized) shapes
+| Implemented
+
 | `bausteinsicht overlay`
 | Apply/list/remove metric heatmap overlays on the diagram
 | Implemented
@@ -1520,6 +1524,30 @@ Computes a layered layout for every page of the draw.io diagram and writes the e
 * **Connectors.** Stored waypoints of connectors on a laid out page are removed, because they belong to the old positions; draw.io routes the connectors again. Only the connectors of opposite directions between the same two elements get new waypoints for the new positions, so that both labels stay readable (#717; see the new-relationship rule of the synchronization specification).
 * **No diagram.** If `architecture.drawio` does not exist, or has no pages, the command fails with exit code `2` and `no diagram yet (<path>): run 'bausteinsicht sync' first; a model without views has no diagram, add one with 'bausteinsicht add view'` (#737).
 * Exit codes: `1` unknown `--view` (`view "x" not found in the diagram; views: context, containers`, #823), invalid `--rank-dir` or unknown `--algorithm` (the message names the value and the valid one, `hierarchical`; the diagram is not changed, #691); `2` the diagram next to the model cannot be read or written.
+
+==== `bausteinsicht repair-boxes`
+
+Refits the title, technology and description text fields of elements to their shape, for diagrams where a shape was widened by hand in draw.io and its text fields kept their old, narrower width and clipped the text (#881).
+
+**Flags:**
+
+[cols="2,3,1,1"]
+|===
+| Flag | Description | Required | Default
+
+| `--dry-run` | Report the elements that would be refitted without writing the diagram. | No | `false`
+| `--view` | Repair only the page of this view (its key; the page ID `view-<key>` is accepted too). | No | (every page)
+| `--drawio` | The diagram to repair. | No | `<model-dir>/architecture.drawio`
+|===
+
+**Behavior:**
+
+* **What it changes.** Each element's text cells are set to the width of their shape and then re-fitted in height (the title and technology wrap and grow, the description keeps its height; see the synchronization specification, "Long text", #718). The model, the element positions and all unrelated diagram content are left untouched.
+* **Only widens, grows a shape only when needed.** A text cell that already spans its shape and holds its text is left as it is, so the command is idempotent and running it on a well-formed diagram reports `All element text fields already fit their shapes`. A shape is grown vertically only when the text still needs more room at the full width; the report names how many shapes grew and warns to check for overlap with neighbouring elements.
+* **Dry run.** With `--dry-run` the command prints `Would refit ...` for each affected element and writes nothing.
+* **Relation to sync.** Synchronization never refits boxes itself (it preserves the user-adjusted geometry); instead it emits a warning that names the affected elements and points at this command, so the change stays explicit and reviewable. After applying the command, regenerate any exports (`bausteinsicht export`).
+* **No diagram.** If the diagram does not exist, or has no pages, the command fails with exit code `2` and the same message as `layout` (`no diagram yet ...`).
+* Exit codes: `2` an unknown `--view`, or the diagram cannot be read or written.
 
 ==== `bausteinsicht overlay`
 
