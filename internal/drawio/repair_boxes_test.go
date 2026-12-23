@@ -40,6 +40,15 @@ func setObjectWidth(t *testing.T, p *Page, id string, w float64) {
 	g.CreateAttr("width", formatFloat(w))
 }
 
+func setObjectHeight(t *testing.T, p *Page, id string, h float64) {
+	t.Helper()
+	g := p.FindElement(id).FindElement("mxCell/mxGeometry")
+	if g == nil {
+		t.Fatalf("no geometry for object %q", id)
+	}
+	g.CreateAttr("height", formatFloat(h))
+}
+
 func setCellValue(t *testing.T, p *Page, id, value string) {
 	t.Helper()
 	for _, c := range p.Root().SelectElements("mxCell") {
@@ -104,6 +113,50 @@ func TestRepairElementBoxes_GrowsShapeWhenTitleNeedsMoreHeight(t *testing.T) {
 	}
 	if _, th := cellGeom(t, p, "u-title"); th < 3*14 {
 		t.Errorf("title cell height %v cannot hold the wrapped long title", th)
+	}
+}
+
+// #881 (review): after the user SHRINKS a shape in draw.io, a text cell can
+// hang out below the bottom of the shape. The widths are unchanged and the
+// title/tech need no more height, so the old width/height checks miss it and
+// repair-boxes wrongly reported "all fit". The repair must detect the overflow
+// and grow the shape to contain the cells; a dry run must report the growth.
+func TestRepairElementBoxes_GrowsShapeWhenCellsOverflowBottom(t *testing.T) {
+	p := fitPage(t, "API") // shape 160x140; description cell bottom at 120
+	lowest := 0.0
+	for _, id := range []string{"u-title", "u-tech", "u-desc"} {
+		if y, h := cellGeom(t, p, id); y+h > lowest {
+			lowest = y + h
+		}
+	}
+	setObjectHeight(t, p, "u", 100) // shrink below the lowest cell: desc overflows
+	if lowest <= 100 {
+		t.Fatalf("precondition: lowest cell bottom %v should exceed the shrunk height 100", lowest)
+	}
+
+	// DetectBrokenBoxes (what sync warns from) must see it too.
+	if broken := p.DetectBrokenBoxes(); len(broken) != 1 {
+		t.Fatalf("overflow not detected read-only; got %+v", broken)
+	}
+
+	repairs := p.RepairElementBoxes()
+	if len(repairs) != 1 || repairs[0].ElementID != "u" {
+		t.Fatalf("overflow not detected; want one repair of u, got %+v", repairs)
+	}
+	if repairs[0].ShapeGrewBy <= 0 {
+		t.Errorf("want reported shape growth > 0, got %v", repairs[0].ShapeGrewBy)
+	}
+	sh := objectHeight(t, p, "u")
+	if sh < lowest {
+		t.Errorf("shape height %v still below the lowest cell bottom %v", sh, lowest)
+	}
+	for _, id := range []string{"u-title", "u-tech", "u-desc"} {
+		if y, h := cellGeom(t, p, id); y+h > sh+0.5 {
+			t.Errorf("%s bottom %v still exceeds shape height %v", id, y+h, sh)
+		}
+	}
+	if again := p.RepairElementBoxes(); len(again) != 0 {
+		t.Errorf("not idempotent: a second run reported %+v", again)
 	}
 }
 

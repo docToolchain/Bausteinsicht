@@ -11,6 +11,9 @@ import (
 // that rounding in formatFloat does not make the repair report spurious work.
 const widthEpsilon = 0.5
 
+// heightEpsilon is the same tolerance for the vertical-overflow check.
+const heightEpsilon = 0.5
+
 // BoxRepair describes the geometry change RepairElementBoxes makes (or, in a dry
 // run, would make) to one element's text sub-cells (#881).
 type BoxRepair struct {
@@ -85,6 +88,28 @@ func shapeWidth(obj *etree.Element) float64 {
 	return w
 }
 
+// shapeHeight returns the current height of an element's shape.
+func shapeHeight(obj *etree.Element) float64 {
+	geom := obj.FindElement("mxCell/mxGeometry")
+	if geom == nil {
+		return 0
+	}
+	h, _ := strconv.ParseFloat(geom.SelectAttrValue("height", "0"), 64)
+	return h
+}
+
+// lowestCellBottom returns the largest y+height over the element's text cells,
+// i.e. how far down the content reaches inside the shape.
+func lowestCellBottom(cells []*etree.Element) float64 {
+	bottom := 0.0
+	for _, c := range cells {
+		if b := geomNum(c, "y") + geomNum(c, "height"); b > bottom {
+			bottom = b
+		}
+	}
+	return bottom
+}
+
 // planBoxRepair computes, read-only, whether an element's text cells need
 // refitting to their shape and what the result would be. The arithmetic mirrors
 // FitElementText so a plan and the applied repair agree.
@@ -125,6 +150,17 @@ func planBoxRepair(p *Page, root, obj *etree.Element) (BoxRepair, bool) {
 	if shift > 0 {
 		changed = true
 	}
+	// Vertical overflow (#881 review): after the user shrinks a shape, a text
+	// cell can reach below its bottom. FitElementText slides the cells and the
+	// shape bottom down together, so it never removes a pre-existing overflow;
+	// the shape must grow by that amount on top of any wrapping growth.
+	overflow := 0.0
+	if ph := shapeHeight(obj); ph > 0 {
+		if o := lowestCellBottom(ordered) - ph; o > heightEpsilon {
+			overflow = o
+			changed = true
+		}
+	}
 	if !changed {
 		return BoxRepair{}, false
 	}
@@ -133,7 +169,7 @@ func planBoxRepair(p *Page, root, obj *etree.Element) (BoxRepair, bool) {
 		ElementID:   obj.SelectAttrValue("bausteinsicht_id", ""),
 		OldWidth:    oldW,
 		NewWidth:    newW,
-		ShapeGrewBy: shift,
+		ShapeGrewBy: shift + overflow,
 	}, true
 }
 
@@ -154,4 +190,21 @@ func applyBoxRepair(p *Page, root, obj *etree.Element) {
 		geom.CreateAttr("width", formatFloat(pw))
 	}
 	p.FitElementText(obj)
+	growShapeToFitCells(root, obj)
+}
+
+// growShapeToFitCells extends an element's shape downward so that no text cell
+// reaches below its bottom (#881 review). FitElementText only grows the shape
+// for wrapped title/technology text; a cell left hanging out after the user
+// shrank the shape needs this separate, position-preserving growth. It never
+// shrinks the shape, so the call stays idempotent.
+func growShapeToFitCells(root, obj *etree.Element) {
+	geom := obj.FindElement("mxCell/mxGeometry")
+	if geom == nil {
+		return
+	}
+	bottom := lowestCellBottom(orderedTextCells(root, obj.SelectAttrValue("id", "")))
+	if h, _ := strconv.ParseFloat(geom.SelectAttrValue("height", "0"), 64); bottom > h+heightEpsilon {
+		geom.CreateAttr("height", formatFloat(bottom))
+	}
 }

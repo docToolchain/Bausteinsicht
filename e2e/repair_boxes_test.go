@@ -13,7 +13,18 @@ var (
 	shapeWidthReU   = regexp.MustCompile(`(?s)bausteinsicht_id="u".*?<mxGeometry[^>]*\bwidth="([0-9.]+)"`)
 	titleWidthReU   = regexp.MustCompile(`(?s)<mxCell id="[^"]*u-title".*?<mxGeometry[^>]*\bwidth="([0-9.]+)"`)
 	anyGeomWidthDup = regexp.MustCompile(`width="([0-9.]+)"`)
+	shapeHeightReU  = regexp.MustCompile(`(?s)(bausteinsicht_id="u".*?<mxGeometry[^>]*\bheight=")([0-9.]+)(")`)
 )
+
+func heightOf(t *testing.T, xml string) float64 {
+	t.Helper()
+	m := shapeHeightReU.FindStringSubmatch(xml)
+	if m == nil {
+		t.Fatalf("no shape height for u found in:\n%s", xml)
+	}
+	v, _ := strconv.ParseFloat(m[2], 64)
+	return v
+}
 
 func widthOf(t *testing.T, re *regexp.Regexp, xml, what string) float64 {
 	t.Helper()
@@ -100,6 +111,84 @@ func TestRepairBoxes_RefitsTextToResizedShape(t *testing.T) {
 	}
 	if w := widthOf(t, titleWidthReU, string(repaired), "title of u"); w != newShapeW {
 		t.Errorf("title width %v after repair, want the shape width %v", w, newShapeW)
+	}
+
+	// Idempotent: a second run finds nothing to do.
+	out = runCLI(t, bin, dir, "--model", path, "repair-boxes")
+	if !strings.Contains(out, "already fit") {
+		t.Errorf("repair was not idempotent:\n%s", out)
+	}
+}
+
+// #881 (review): after a shape is SHRUNK in draw.io a text field can hang out
+// below its bottom while its width still matches. `sync` must still warn, and
+// `repair-boxes` must grow the shape to contain the fields (dry run reports
+// only, apply writes, second run is idempotent).
+func TestRepairBoxes_GrowsShapeShrunkBelowItsText(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "m.jsonc")
+	if err := os.WriteFile(path, []byte(`{"specification":{"elements":{"system":{"notation":"System"}},"relationships":{"uses":{"notation":"uses"}}},
+ "model":{"u":{"kind":"system","title":"Billing","technology":"Go","description":"Handles invoices and payments"},"s":{"kind":"system","title":"Core"}},
+ "relationships":[{"from":"u","to":"s","kind":"uses","label":"calls"}],
+ "views":{"v":{"title":"V","include":["*"]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	drawioPath := filepath.Join(dir, "architecture.drawio")
+
+	runCLI(t, bin, dir, "--model", path, "sync")
+
+	// The user drags the bottom of element u up to 20px, far below its text.
+	before, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const shrunk = 20.0
+	shrinkenXML := shapeHeightReU.ReplaceAllString(string(before), `${1}`+strconv.FormatFloat(shrunk, 'f', -1, 64)+`${3}`)
+	if shrinkenXML == string(before) {
+		t.Fatal("failed to shrink the shape of u in the diagram")
+	}
+	if err := os.WriteFile(drawioPath, []byte(shrinkenXML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// sync notices the overflowing boxes and points at repair-boxes.
+	_, stderr, code := runCLISplit(t, bin, dir, "--model", path, "sync")
+	if code != 0 {
+		t.Fatalf("sync exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "repair-boxes") || !strings.Contains(stderr, "no longer fit") {
+		t.Errorf("sync did not warn about the overflowing box:\n%s", stderr)
+	}
+
+	// Dry run reports but writes nothing.
+	snapshot, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := runCLI(t, bin, dir, "--model", path, "repair-boxes", "--dry-run")
+	if !strings.Contains(out, "Would refit") || !strings.Contains(out, "- u (") {
+		t.Errorf("dry run did not report element u:\n%s", out)
+	}
+	after, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(snapshot) {
+		t.Error("dry run changed the diagram")
+	}
+
+	// Apply: the shape grows back to contain its text fields.
+	out = runCLI(t, bin, dir, "--model", path, "repair-boxes")
+	if !strings.Contains(out, "Refitted") {
+		t.Errorf("repair did not report work:\n%s", out)
+	}
+	repaired, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := heightOf(t, string(repaired)); h <= shrunk {
+		t.Errorf("shape height %v after repair, want it grown above the shrunk %v", h, shrunk)
 	}
 
 	// Idempotent: a second run finds nothing to do.
