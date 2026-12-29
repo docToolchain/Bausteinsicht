@@ -478,8 +478,12 @@ func ParseAllStmts(p *Parser) ([]Stmt, error) {
 // hook.
 func ParseOneStmt(p *Parser) (*Stmt, error) {
 	tok := p.Peek()
-	if tok.Kind == EOF || tok.Kind == RBrace {
+	if tok.Kind == EOF {
 		return nil, nil
+	}
+	if tok.Kind == RBrace {
+		// A "}" that closes a block is consumed by ParseBlock; this one has no "{".
+		return nil, fmt.Errorf("line %d: unexpected '}'", tok.Line)
 	}
 
 	line := tok.Line
