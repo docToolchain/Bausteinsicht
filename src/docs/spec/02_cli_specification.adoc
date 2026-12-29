@@ -1529,6 +1529,14 @@ Computes a layered layout for every page of the draw.io diagram and writes the e
 
 Refits the title, technology and description text fields of elements to their shape, for diagrams where a shape was widened by hand in draw.io and its text fields kept their old, narrower width and clipped the text (#881).
 
+[NOTE]
+====
+draw.io has no native way to make an element's text fields follow the shape live while it is resized by hand.
+The stackLayout-container approach was tried and rejected: draw.io re-flows the children on any interaction (even a plain move) and destroys the fixed title/technology/description cells (see #882).
+Until draw.io offers a non-destructive mechanism, `repair-boxes` is the way to refit the text after a manual resize.
+A question asking the draw.io maintainers for such a mechanism is open at https://github.com/jgraph/drawio/discussions/5919.
+====
+
 **Flags:**
 
 [cols="2,3,1,1"]
