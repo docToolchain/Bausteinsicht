@@ -62,6 +62,9 @@
 | 2026-11-26 (remote workspace sources)
 | Added SEC-022 and threats T-7 to T-10 for `workspace fetch`; the Go toolchain was raised to 1.26.11 because the feature makes the `net/http` vulnerabilities reachable (#227, ADR-012 Phase 2): the first network access in the tool. Design reviewed before the implementation; the implementation and its tests (SSRF address checks, redirect refusal, size limit, hash verification, tamper detection) are listed in the finding.
 
+| 2026-12-13 (etree and Go toolchain bump)
+| `govulncheck` (blocking in CI) began to flag four advisories in `github.com/beevik/etree` v1.6.0 (GO-2026-6814, GO-2026-6815, GO-2026-6816, GO-2026-6817; fixed in v1.7.0/v1.7.1) and a `net/http` advisory that is fixed in Go 1.26.12. Bausteinsicht does not call the affected code paths, but the gate fails on the module and toolchain versions. `go.mod` requires `beevik/etree` v1.7.1 and the `go` directive is 1.26.12 (#854). Serialization is unchanged (the draw.io round-trip tests pass), `go mod verify` passes and `govulncheck` is green in CI. The dependency table, the Go stdlib row and the supply-chain row below are updated.
+
 | 2026-08-13 (PATH hotspot review)
 | Fixed SEC-021 (#585): `internal/changelog/git.go` and `internal/lsp/diagnostics.go` invoked `git`/`bausteinsicht` by bare name; resolved via `exec.LookPath` instead, matching the existing `internal/stale/git.go` pattern. Added `TestValidateDocument_BinaryNotOnPath` covering the new missing-binary diagnostic.
 |===
@@ -511,7 +514,7 @@ The following attack vectors were explicitly tested and confirmed **not exploita
 | No setuid, no capability use, no privileged file paths accessed.
 
 | Supply Chain (Dependencies)
-| `go mod verify` passes. All dependency hashes match. No CVEs in `beevik/etree`, `cobra`, or `fsnotify`.
+| `go mod verify` passes. All dependency hashes match. `beevik/etree` v1.6.0 was flagged by GO-2026-6814 to -6817 (code path not called; fixed by v1.7.1, see the Changelog entry of 2026-12-13); no CVEs in `cobra` or `fsnotify`.
 |===
 
 === Dependency Status (verified 2026-03-30)
@@ -522,12 +525,12 @@ All dependencies at latest versions. No known CVEs. `go mod verify` — **PASS**
 |===
 | Module | Version | CVEs
 
-| `beevik/etree` | v1.6.0 | None
+| `beevik/etree` | v1.7.1 (was v1.6.0, flagged by GO-2026-6814 to -6817, not called) | None (`go mod verify` and CI `govulncheck`, 2026-12-13)
 | `spf13/cobra` | v1.10.2 | None
 | `fsnotify/fsnotify` | v1.9.0 | None
 | `spf13/pflag` | v1.0.10 | None
 | `golang.org/x/sys` | v0.41.0 | None
-| Go stdlib | 1.26.11 (was 1.25.13, 1.24.0 at the review date) | None called (verified 2026-11-26 with `govulncheck` on go1.26.11)
+| Go stdlib | 1.26.12 (was 1.26.11, 1.25.13, 1.24.0 at the review date) | None called (CI `govulncheck` on go1.26.12, 2026-12-13; before: verified 2026-11-26 on go1.26.11)
 |===
 
 === Automated Tool Results

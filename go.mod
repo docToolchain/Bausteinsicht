@@ -1,9 +1,9 @@
 module github.com/docToolchain/Bausteinsicht
 
-go 1.26.11
+go 1.26.12
 
 require (
-	github.com/beevik/etree v1.6.0
+	github.com/beevik/etree v1.7.1
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/sys v0.41.0
