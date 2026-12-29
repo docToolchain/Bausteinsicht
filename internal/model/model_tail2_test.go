@@ -103,7 +103,7 @@ func TestMustBeTheRegularFile_OtherFileAndClosedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err := mustBeTheRegularFile(f, path); err != nil {
 		t.Errorf("the file it names: %v", err)
 	}
