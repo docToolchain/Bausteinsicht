@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,10 +105,17 @@ func pageWithoutRoot(t *testing.T, doc *drawio.Document, id string) *drawio.Page
 func boundaryTemplates(t *testing.T) *drawio.TemplateSet {
 	t.Helper()
 	// A template for the boundary and for the element, both without a size.
+	return boundaryTemplatesWithBoundarySize(t, "")
+}
+
+// boundaryTemplatesWithBoundarySize is boundaryTemplates with a size of the
+// boundary template, e.g. ` width="100" height="60"`, so that a child can reach past it.
+func boundaryTemplatesWithBoundarySize(t *testing.T, size string) *drawio.TemplateSet {
+	t.Helper()
 	ts, err := drawio.LoadTemplateFromBytes([]byte(`<?xml version="1.0"?>
 <mxfile><diagram id="t" name="t"><mxGraphModel><root>
   <mxCell id="0"/><mxCell id="1" parent="0"/>
-  <object bausteinsicht_template="container_boundary" label="" id="b"><mxCell style="swimlane;" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell></object>
+  <object bausteinsicht_template="container_boundary" label="" id="b"><mxCell style="swimlane;" vertex="1" parent="1"><mxGeometry` + size + ` as="geometry"/></mxCell></object>
   <object bausteinsicht_template="container" label="" id="c"><mxCell style="rounded=1;" vertex="1" parent="1"><mxGeometry as="geometry"/></mxCell></object>
 </root></mxGraphModel></diagram></mxfile>`))
 	if err != nil {
@@ -354,23 +362,31 @@ func TestApplyChangesToPage_ExpandsTheScopeBoundaryForNewChildren(t *testing.T) 
 	}
 	m := &model.BausteinsichtModel{Model: map[string]model.Element{"scope": {Kind: "container", Title: "Scope", Children: map[string]model.Element{"kid": {Kind: "container", Title: "Kid"}}}}}
 	result := &ForwardResult{}
-	createScopeBoundary("scope", "v", page, boundaryTemplates(t), flat, &m.Specification, result)
+	// A boundary that is smaller than its child: the child reaches past its edges.
+	templates := boundaryTemplatesWithBoundarySize(t, ` width="20" height="20"`)
+	createScopeBoundary("scope", "v", page, templates, flat, &m.Specification, result)
+	size := func() (w, h float64) {
+		geo := page.FindElement("scope").SelectElement("mxCell").SelectElement("mxGeometry")
+		w, _ = strconv.ParseFloat(geo.SelectAttrValue("width", "0"), 64)
+		h, _ = strconv.ParseFloat(geo.SelectAttrValue("height", "0"), 64)
+		return w, h
+	}
+	beforeW, beforeH := size()
 	in := forwardRenderInputs{
 		cs:        &ChangeSet{ModelElementChanges: []ElementChange{{ID: "scope.kid", Type: Added}}},
 		page:      page,
-		templates: boundaryTemplates(t),
+		templates: templates,
 		flat:      flat,
 		model:     m,
 		result:    result,
 	}
-	before := page.FindElement("scope").SelectElement("mxCell").SelectElement("mxGeometry").SelectAttrValue("height", "")
 	applyChangesToPage(in, map[string]bool{"scope": true, "scope.kid": true}, "v", "scope")
 	if page.FindElement("scope.kid") == nil || result.ElementsCreated != 1 {
 		t.Fatalf("the child is created: %v", result.Warnings)
 	}
-	after := page.FindElement("scope").SelectElement("mxCell").SelectElement("mxGeometry").SelectAttrValue("height", "")
-	if before == "" || after == "" {
-		t.Errorf("heights %q %q", before, after)
+	afterW, afterH := size()
+	if afterW <= beforeW && afterH <= beforeH {
+		t.Errorf("the boundary grows to hold the new child: %vx%v before, %vx%v after", beforeW, beforeH, afterW, afterH)
 	}
 }
 
