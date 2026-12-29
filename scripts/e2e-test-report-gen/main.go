@@ -42,26 +42,38 @@ import (
 	"github.com/docToolchain/Bausteinsicht/internal/e2eplan"
 )
 
+// exit ends the process; tests replace it.
+var exit = os.Exit
+
 func main() {
-	planPath := flag.String("plan", "src/docs/spec/E2E-Test-Plan.adoc", "Path to E2E-Test-Plan.adoc")
-	flag.Parse()
+	exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// run is main without the process: it returns the exit code.
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("e2e-test-report-gen", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	planPath := fs.String("plan", "src/docs/spec/E2E-Test-Plan.adoc", "Path to E2E-Test-Plan.adoc")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
 
 	lines, err := parsePlan(*planPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "parsing plan: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "parsing plan: %v\n", err)
+		return 1
 	}
 
-	results, err := parseTestJSON(os.Stdin)
+	results, err := parseTestJSON(stdin)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "parsing go test -json: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "parsing go test -json: %v\n", err)
+		return 1
 	}
 
 	autoDetected := detectPlanIDs(results)
 
-	report := buildReport(lines, results, autoDetected)
-	fmt.Print(report)
+	_, _ = fmt.Fprint(stdout, buildReport(lines, results, autoDetected))
+	return 0
 }
 
 // planLine is one row from an E2E-Test-Plan.adoc section table.
