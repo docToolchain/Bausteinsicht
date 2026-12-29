@@ -75,7 +75,7 @@ func ColorForValue(normalized float64, scheme ColorScheme) string {
 	}
 }
 
-func ExtractMetric(metrics []ElementMetric, metricKey string) ([]NormalizedMetric, error) {
+func ExtractMetric(metrics []ElementMetric, metricKey string) []NormalizedMetric {
 	result := make([]NormalizedMetric, 0, len(metrics))
 	for _, m := range metrics {
 		if val, ok := m.Values[metricKey]; ok {
@@ -88,5 +88,5 @@ func ExtractMetric(metrics []ElementMetric, metricKey string) ([]NormalizedMetri
 	slices.SortFunc(result, func(a, b NormalizedMetric) int {
 		return cmp.Compare(a.ElementID, b.ElementID)
 	})
-	return result, nil
+	return result
 }
