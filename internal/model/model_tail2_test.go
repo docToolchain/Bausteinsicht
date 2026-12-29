@@ -130,13 +130,13 @@ func TestPatternExpansionAndMatching(t *testing.T) {
 			{ID: "{base}-reads", From: "{base}", To: "{base}.db", Label: "reads {BASE}", Kind: "uses", Description: "d {base}"},
 		},
 	}
-	elems, rels, err := ExpandPattern(p, "pay", "") // no title: the base ID is the title
-	if err != nil || len(elems) != 1 || elems[0].Title != "Pay" && elems[0].Title != "pay" || len(rels) != 1 || rels[0].Label != "reads PAY" || rels[0].Description != "d pay" {
-		t.Errorf("expanded: %+v %+v %v", elems, rels, err)
+	elems, rels := ExpandPattern(p, "pay", "") // no title: the base ID is the title
+	if len(elems) != 1 || elems[0].Title != "Pay" && elems[0].Title != "pay" || len(rels) != 1 || rels[0].Label != "reads PAY" || rels[0].Description != "d pay" {
+		t.Errorf("expanded: %+v %+v", elems, rels)
 	}
-	ids, relIDs, err := ExpandPatternIDs(p, "pay")
-	if err != nil || strings.Join(ids, ",") != "pay,db" || strings.Join(relIDs, ",") != "pay-reads" {
-		t.Errorf("IDs: %v %v %v", ids, relIDs, err)
+	ids, relIDs := ExpandPatternIDs(p, "pay")
+	if strings.Join(ids, ",") != "pay,db" || strings.Join(relIDs, ",") != "pay-reads" {
+		t.Errorf("IDs: %v %v", ids, relIDs)
 	}
 
 	flat := map[string]*Element{"a": {}, "a.b": {}, "a.b.c": {}, "d": {}}
