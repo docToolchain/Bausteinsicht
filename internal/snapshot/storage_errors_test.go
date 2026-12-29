@@ -164,3 +164,15 @@ func TestManager_ListFiles(t *testing.T) {
 		t.Error("a file instead of the directory must be an error")
 	}
 }
+
+func TestManager_DeleteWithAnIndexThatCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(dir)
+	snapDir := filepath.Join(dir, snapshotDir)
+	mustWrite(t, filepath.Join(snapDir, "x.json"), "{}")
+	// A directory in the place of the index: it exists, but reading it fails.
+	if err := os.Mkdir(filepath.Join(snapDir, indexFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "Delete with an index that is a directory", m.Delete("x"), "updating index")
+}

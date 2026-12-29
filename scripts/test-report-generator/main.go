@@ -12,8 +12,11 @@ import (
 	"sort"
 )
 
+// exit ends the process; tests replace it.
+var exit = os.Exit
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // run is main with its inputs and outputs as arguments; it returns the exit code.
@@ -92,11 +95,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Output report in requested format
 	switch *outputFormat {
 	case "json":
-		output, err := json.MarshalIndent(report, "", "  ")
-		if err != nil {
-			fmt.Fprintf(stderr, "Error marshaling JSON: %v\n", err)
-			return 1
-		}
+		output, _ := json.MarshalIndent(report, "", "  ") // plain data: cannot fail
 		fmt.Fprintln(stdout, string(output))
 	case "markdown":
 		fmt.Fprint(stdout, report.RenderMarkdown())

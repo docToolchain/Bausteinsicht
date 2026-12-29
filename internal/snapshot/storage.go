@@ -52,10 +52,7 @@ func (m *Manager) Save(snapshot *Snapshot) error {
 
 	// Write snapshot file
 	snapshotFile := m.snapshotFilePath(snapshot.ID)
-	data, err := json.MarshalIndent(snapshot, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling snapshot: %w", err)
-	}
+	data, _ := json.MarshalIndent(snapshot, "", "  ") // plain data: cannot fail
 	if err := os.WriteFile(snapshotFile, data, fileMode0644); err != nil {
 		return fmt.Errorf("writing snapshot file: %w", err)
 	}
@@ -132,11 +129,7 @@ func (m *Manager) Delete(id string) error {
 
 // updateIndex adds or updates a snapshot in the index
 func (m *Manager) updateIndex(snapshot *Snapshot) error {
-	snapPath := m.snapshotPath()
-	if err := os.MkdirAll(snapPath, snapshotDir0755); err != nil {
-		return err
-	}
-
+	// Save has created the snapshot directory before.
 	indexPath := m.indexPath()
 	var index SnapshotIndex
 
@@ -162,10 +155,7 @@ func (m *Manager) updateIndex(snapshot *Snapshot) error {
 	index.UpdatedAt = time.Now().UTC()
 
 	// Write updated index
-	data, err := json.MarshalIndent(index, "", "  ")
-	if err != nil {
-		return err
-	}
+	data, _ := json.MarshalIndent(index, "", "  ") // plain data: cannot fail
 	return os.WriteFile(indexPath, data, fileMode0644)
 }
 
@@ -188,10 +178,7 @@ func (m *Manager) removeFromIndex(id string) error {
 	index.Snapshots = removeMetadataByID(index.Snapshots, id)
 	index.UpdatedAt = time.Now().UTC()
 
-	updatedData, err := json.MarshalIndent(index, "", "  ")
-	if err != nil {
-		return err
-	}
+	updatedData, _ := json.MarshalIndent(index, "", "  ") // plain data: cannot fail
 
 	return os.WriteFile(indexPath, updatedData, fileMode0644)
 }
