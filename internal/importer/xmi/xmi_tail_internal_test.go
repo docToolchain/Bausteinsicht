@@ -47,7 +47,7 @@ func TestImportOfAFileThatIsTooBigOrNotAFile(t *testing.T) {
 	if err := f.Truncate(maxXMIFileSize + 1); err != nil { // a sparse file: no disk space is used
 		t.Skip("cannot create a sparse file here:", err)
 	}
-	f.Close()
+	_ = f.Close()
 	if _, err := Import(big, nil); err == nil || !strings.Contains(err.Error(), "exceeds XMI import limit") {
 		t.Errorf("a file over the limit: %v", err)
 	}
