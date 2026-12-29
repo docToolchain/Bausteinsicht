@@ -60,19 +60,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	lines, err := parsePlan(*planPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "parsing plan: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "parsing plan: %v\n", err)
 		return 1
 	}
 
 	results, err := parseTestJSON(stdin)
 	if err != nil {
-		fmt.Fprintf(stderr, "parsing go test -json: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "parsing go test -json: %v\n", err)
 		return 1
 	}
 
 	autoDetected := detectPlanIDs(results)
 
-	fmt.Fprint(stdout, buildReport(lines, results, autoDetected))
+	_, _ = fmt.Fprint(stdout, buildReport(lines, results, autoDetected))
 	return 0
 }
 
