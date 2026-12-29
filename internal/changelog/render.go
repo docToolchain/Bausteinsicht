@@ -162,7 +162,10 @@ func RenderAsciiDoc(cl *Changelog) string {
 
 // RenderJSON renders the changelog as JSON
 func RenderJSON(cl *Changelog) (string, error) {
-	data, _ := json.MarshalIndent(cl, "", "  ") // cannot fail: a Changelog holds only strings, times and plain structs
+	data, err := json.MarshalIndent(cl, "", "  ") // fails for a time outside the years 0..9999
+	if err != nil {
+		return "", err
+	}
 	return string(data), nil
 }
 

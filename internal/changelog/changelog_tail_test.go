@@ -202,3 +202,15 @@ func TestSmallChangelogHelpers(t *testing.T) {
 		t.Errorf("a change without a kind has the empty kind: %v", got.Added)
 	}
 }
+
+func TestRenderJSONWithATimeThatJSONCannotWrite(t *testing.T) {
+	// time.Parse accepts the offset +24:00, json.Marshal refuses it.
+	date, err := time.Parse(time.RFC3339, "2026-01-01T00:00:00+24:00")
+	if err != nil {
+		t.Skip("this Go version rejects the offset already:", err)
+	}
+	cl := &Changelog{From: Reference{Ref: "a", Date: date}, To: Reference{Ref: "b"}}
+	if out, err := RenderJSON(cl); err == nil || out != "" {
+		t.Errorf("an error, not empty output with success: %q %v", out, err)
+	}
+}

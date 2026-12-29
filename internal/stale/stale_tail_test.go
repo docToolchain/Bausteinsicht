@@ -190,3 +190,13 @@ func TestGetLastModifiedDateWithoutAWorkingDirectory(t *testing.T) {
 		t.Errorf("a relative path without a working directory: %v", err)
 	}
 }
+
+func TestFormatJSONWithATimeThatJSONCannotWrite(t *testing.T) {
+	date, err := time.Parse(time.RFC3339, "2026-01-01T00:00:00+24:00")
+	if err != nil {
+		t.Skip("this Go version rejects the offset already:", err)
+	}
+	if out, err := FormatJSON(DetectionResult{Timestamp: date}); err == nil || out != "" {
+		t.Errorf("an error, not empty output with success: %q %v", out, err)
+	}
+}

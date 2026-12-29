@@ -66,7 +66,10 @@ func FormatText(result DetectionResult) string {
 
 // FormatJSON returns a JSON representation of stale elements.
 func FormatJSON(result DetectionResult) (string, error) {
-	data, _ := json.MarshalIndent(result, "", "  ") // cannot fail: only strings, numbers, times and lists
+	data, err := json.MarshalIndent(result, "", "  ") // fails for a time outside the years 0..9999
+	if err != nil {
+		return "", err
+	}
 	return string(data), nil
 }
 
