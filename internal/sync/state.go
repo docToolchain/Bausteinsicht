@@ -140,10 +140,10 @@ func SaveState(path string, state *SyncState) error {
 	return nil
 }
 
-// tempFile is the temporary file of SaveState (an *os.File).
 // createTemp creates the temporary file SaveState writes; tests replace it.
 var createTemp = func(dir, pattern string) (tempFile, error) { return os.CreateTemp(dir, pattern) }
 
+// tempFile is the temporary file of SaveState (an *os.File).
 type tempFile interface {
 	io.WriteCloser
 	Name() string
