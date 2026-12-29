@@ -189,11 +189,14 @@ func ensureViewPages(doc *drawio.Document, m *model.BausteinsichtModel) map[stri
 	return newPageIDs
 }
 
+// buildSyncState hashes the files and lists the elements of the synced state; tests replace it.
+var buildSyncState = bsync.BuildState
+
 // saveSyncState records what the model and the diagram look like after the sync.
 func saveSyncState(m *model.BausteinsichtModel, doc *drawio.Document, modelPath, drawioPath, statePath string) error {
 	absModel, _ := filepath.Abs(modelPath)
 	absDrawio, _ := filepath.Abs(drawioPath)
-	newState, err := bsync.BuildState(m, doc, absModel, absDrawio)
+	newState, err := buildSyncState(m, doc, absModel, absDrawio)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("building sync state: %w", err), 2)
 	}

@@ -33,6 +33,9 @@ func newInitCmd() *cobra.Command {
 	return cmd
 }
 
+// saveDiagram writes the generated diagram; tests replace it.
+var saveDiagram = drawio.SaveDocument
+
 func runInit(cmd *cobra.Command, _ []string) error {
 	format, _ := cmd.Flags().GetString("format")
 	generateTemplate, _ := cmd.Flags().GetBool("generate-template")
@@ -96,14 +99,14 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	_ = bsync.Run(m, doc, emptyState, tmpl, nil, fwdOpts)
 
 	// Save generated draw.io file.
-	if err := drawio.SaveDocument(defaultDrawioFile, doc); err != nil {
+	if err := saveDiagram(defaultDrawioFile, doc); err != nil {
 		return exitWithCode(fmt.Errorf("writing %s: %w", defaultDrawioFile, err), 2)
 	}
 
 	// Build and save sync state.
 	absModel, _ := filepath.Abs(defaultModelFile)
 	absDrawio, _ := filepath.Abs(defaultDrawioFile)
-	state, err := bsync.BuildState(m, doc, absModel, absDrawio)
+	state, err := buildSyncState(m, doc, absModel, absDrawio)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("building sync state: %w", err), 2)
 	}
