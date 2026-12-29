@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -285,10 +286,15 @@ func elementCountsByKind(m *model.BausteinsichtModel) (map[string]int, error) {
 	return counts, nil
 }
 
+// openNewFile creates the file of createFileExclusively; tests replace it.
+var openNewFile = func(path string) (io.WriteCloser, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec
+}
+
 // createFileExclusively writes data to a new file; an existing file or link of
 // that name is an fs.ErrExist error and is left alone.
 func createFileExclusively(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec
+	f, err := openNewFile(path)
 	if err != nil {
 		return err
 	}

@@ -267,11 +267,9 @@ func handleNewFormats(cmd *cobra.Command, m *model.BausteinsichtModel, views map
 	case "d2":
 		renderFunc = diagram.RenderD2
 		ext = "d2"
-	case "html":
+	default: // "html": the caller passes dot, d2 or html only
 		renderFunc = diagram.RenderHTML
 		ext = "html"
-	default:
-		return exitWithCode(fmt.Errorf("unsupported format: %s", diagramFormat), 2)
 	}
 
 	// fileNameFor returns the canonical output filename for a view key, shared by

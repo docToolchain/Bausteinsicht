@@ -23,7 +23,7 @@ var modelCommands = map[string][]string{
 	"diff":              {"diff"},
 	"export":            {"export", "--no-validate"},
 	"export-diagram":    {"export-diagram", "--no-validate"},
-	"export-sequence":   {"export-sequence"},
+	"export-sequence":   {"export-sequence", "--no-validate"},
 	"export-table":      {"export-table", "--no-validate"},
 	"find":              {"find", "x"},
 	"generate-template": {"generate-template"},

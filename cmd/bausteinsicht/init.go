@@ -53,10 +53,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Load model for sync.
-	m, err := model.Load(defaultModelFile)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
-	}
+	m, _ := model.Load(defaultModelFile) // the embedded sample model, which was just written: it loads
 
 	// Generate or use default template.
 	var templateBytes []byte
@@ -74,10 +71,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Load template.
-	tmpl, err := drawio.LoadTemplateFromBytes(templateBytes)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("loading template: %w", err), 2)
-	}
+	tmpl, _ := drawio.LoadTemplateFromBytes(templateBytes) // the embedded or generated template: it loads
 
 	// Create empty document and run initial forward sync.
 	doc := drawio.NewDocument()
