@@ -120,6 +120,73 @@ func TestRepairBoxes_RefitsTextToResizedShape(t *testing.T) {
 	}
 }
 
+// #882 migration: repair-boxes adds the pinX/pinY keys to a diagram made
+// before pins existed, so its text follows the shape on resize. Dry run reports
+// only; apply writes; a second run is idempotent.
+func TestRepairBoxes_AddsPinsToPrePinDiagram(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "m.jsonc")
+	if err := os.WriteFile(path, []byte(`{"specification":{"elements":{"system":{"notation":"System"}},"relationships":{"uses":{"notation":"uses"}}},
+ "model":{"u":{"kind":"system","title":"Billing","technology":"Go","description":"Handles invoices and payments"},"s":{"kind":"system","title":"Core"}},
+ "relationships":[{"from":"u","to":"s","kind":"uses","label":"calls"}],
+ "views":{"v":{"title":"V","include":["*"]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	drawioPath := filepath.Join(dir, "architecture.drawio")
+
+	runCLI(t, bin, dir, "--model", path, "sync")
+
+	// Simulate a pre-pin diagram: strip the pins that sync wrote.
+	synced, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stripped := strings.ReplaceAll(strings.ReplaceAll(string(synced), "pinX=both;", ""), "pinY=top;", "")
+	if strings.Contains(stripped, "pinX=both") {
+		t.Fatal("failed to strip pins from the diagram")
+	}
+	if err := os.WriteFile(drawioPath, []byte(stripped), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Dry run reports but writes nothing.
+	snapshot, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := runCLI(t, bin, dir, "--model", path, "repair-boxes", "--dry-run")
+	if !strings.Contains(out, "Would refit") || !strings.Contains(out, "- u (") {
+		t.Errorf("dry run did not report element u:\n%s", out)
+	}
+	after, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(snapshot) {
+		t.Error("dry run changed the diagram")
+	}
+
+	// Apply: the pins come back.
+	out = runCLI(t, bin, dir, "--model", path, "repair-boxes")
+	if !strings.Contains(out, "Refitted") {
+		t.Errorf("repair did not report work:\n%s", out)
+	}
+	repaired, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(repaired), "pinX=both") || !strings.Contains(string(repaired), "pinY=top") {
+		t.Error("repair-boxes did not re-add the pins")
+	}
+
+	// Idempotent: a second run finds nothing to do.
+	out = runCLI(t, bin, dir, "--model", path, "repair-boxes")
+	if !strings.Contains(out, "already fit") {
+		t.Errorf("repair was not idempotent:\n%s", out)
+	}
+}
+
 // #881 (review): after a shape is SHRUNK in draw.io a text field can hang out
 // below its bottom while its width still matches. `sync` must still warn, and
 // `repair-boxes` must grow the shape to contain the fields (dry run reports

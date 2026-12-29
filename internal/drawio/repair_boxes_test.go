@@ -2,6 +2,7 @@ package drawio
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -153,6 +154,40 @@ func TestRepairElementBoxes_GrowsShapeWhenCellsOverflowBottom(t *testing.T) {
 	for _, id := range []string{"u-title", "u-tech", "u-desc"} {
 		if y, h := cellGeom(t, p, id); y+h > sh+0.5 {
 			t.Errorf("%s bottom %v still exceeds shape height %v", id, y+h, sh)
+		}
+	}
+	if again := p.RepairElementBoxes(); len(again) != 0 {
+		t.Errorf("not idempotent: a second run reported %+v", again)
+	}
+}
+
+// #882 migration: an element from a diagram made before pins existed has
+// unpinned text cells. repair-boxes detects that and adds pinX=both;pinY=top so
+// the text follows the shape on resize, even when the geometry already fits.
+func TestRepairElementBoxes_AddsMissingPins(t *testing.T) {
+	p := fitPage(t, "API") // sub-cells are created pinned
+	// Simulate a pre-pin diagram: strip the pins from every text cell.
+	for _, id := range []string{"u-title", "u-tech", "u-desc"} {
+		c := findCellByID(p.Root(), id)
+		s := c.SelectAttrValue("style", "")
+		s = strings.ReplaceAll(s, "pinX=both;", "")
+		s = strings.ReplaceAll(s, "pinY=top;", "")
+		c.CreateAttr("style", s)
+	}
+	if strings.Contains(cellStyle(p, "u-title"), "pinX=both") {
+		t.Fatal("precondition: the title cell should be unpinned")
+	}
+
+	if broken := p.DetectBrokenBoxes(); len(broken) != 1 {
+		t.Fatalf("unpinned element not detected read-only: %+v", broken)
+	}
+	if reps := p.RepairElementBoxes(); len(reps) != 1 || reps[0].ElementID != "u" {
+		t.Fatalf("want one repair of u, got %+v", reps)
+	}
+	for _, id := range []string{"u-title", "u-tech", "u-desc"} {
+		s := cellStyle(p, id)
+		if !strings.Contains(s, "pinX=both") || !strings.Contains(s, "pinY=top") {
+			t.Errorf("%s not pinned after repair: %s", id, s)
 		}
 	}
 	if again := p.RepairElementBoxes(); len(again) != 0 {

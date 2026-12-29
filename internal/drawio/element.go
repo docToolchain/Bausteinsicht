@@ -152,6 +152,12 @@ func truncateText(s string, maxLen int) string {
 	return string(runes[:maxLen-1]) + "…"
 }
 
+// textPinFlags pin a text sub-cell to its shape: pinX=both makes its width
+// follow the parent on resize, pinY=top keeps its top offset and height
+// (draw.io >= 33.0.2, #882). Applied at creation and by `repair-boxes` when
+// migrating a diagram made before pins existed.
+var textPinFlags = []string{"pinX=both", "pinY=top"}
+
 // createTextSubCell creates a single text mxCell child element.
 // Sub-cells are locked (non-movable, non-resizable, non-deletable, non-connectable)
 // so that clicking the shape always selects the parent element.
@@ -164,13 +170,16 @@ func createTextSubCell(root *etree.Element, id, parentID, value string, sub *Sub
 	// overflow=hidden clips text at the fixed sub-cell boundary; the full
 	// content remains accessible via the element's tooltip attribute.
 	//
-	// pinX=both makes the sub-cell's width follow the parent shape when it is
-	// resized by hand in draw.io (>= 33.0.2); pinY=top keeps its offset from
-	// the top and its height. Pins override movable=0/resizable=0 on the pinned
-	// axis and involve no layout, so moving the shape leaves the sub-cells
-	// alone (unlike childLayout=stackLayout). Older draw.io ignores the keys,
-	// falling back to the fixed widths that `repair-boxes` refits (#882).
-	style := setStyleFlags(sub.Style, "pointerEvents=0", "overflow=hidden", "pinX=both", "pinY=top", styleHTML)
+	// textPinFlags make the sub-cell's width follow the parent shape when it is
+	// resized by hand in draw.io (>= 33.0.2) and keep its offset from the top
+	// and its height. Pins override movable=0/resizable=0 on the pinned axis and
+	// involve no layout, so moving the shape leaves the sub-cells alone (unlike
+	// childLayout=stackLayout). Older draw.io ignores the keys, falling back to
+	// the fixed widths that `repair-boxes` refits (#882).
+	flags := []string{"pointerEvents=0", "overflow=hidden"}
+	flags = append(flags, textPinFlags...)
+	flags = append(flags, styleHTML)
+	style := setStyleFlags(sub.Style, flags...)
 	cell.CreateAttr("style", style)
 	cell.CreateAttr("vertex", "1")
 	cell.CreateAttr("connectable", "0")

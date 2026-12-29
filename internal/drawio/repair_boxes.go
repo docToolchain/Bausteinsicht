@@ -3,6 +3,7 @@ package drawio
 import (
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/beevik/etree"
 )
@@ -161,6 +162,14 @@ func planBoxRepair(p *Page, root, obj *etree.Element) (BoxRepair, bool) {
 			changed = true
 		}
 	}
+	// A diagram made before the pin migration has unpinned text cells; adding
+	// the pins is a repair even when the geometry already fits (#882).
+	for _, c := range ordered {
+		if !hasTextPins(c) {
+			changed = true
+			break
+		}
+	}
 	if !changed {
 		return BoxRepair{}, false
 	}
@@ -191,6 +200,29 @@ func applyBoxRepair(p *Page, root, obj *etree.Element) {
 	}
 	p.FitElementText(obj)
 	growShapeToFitCells(root, obj)
+	for _, c := range orderedTextCells(root, cellID) {
+		ensureTextPins(c)
+	}
+}
+
+// hasTextPins reports whether a text cell already carries all of textPinFlags.
+func hasTextPins(c *etree.Element) bool {
+	style := c.SelectAttrValue("style", "")
+	for _, f := range textPinFlags {
+		if !strings.Contains(style, f) {
+			return false
+		}
+	}
+	return true
+}
+
+// ensureTextPins adds the pin flags to a text cell if any are missing, so the
+// cell's width follows the shape on resize in draw.io >= 33.0.2 (#882).
+func ensureTextPins(c *etree.Element) {
+	if hasTextPins(c) {
+		return
+	}
+	c.CreateAttr("style", setStyleFlags(c.SelectAttrValue("style", ""), textPinFlags...))
 }
 
 // growShapeToFitCells extends an element's shape downward so that no text cell
