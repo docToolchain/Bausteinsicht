@@ -124,7 +124,7 @@ func SaveState(path string, state *SyncState) error {
 	data, _ := json.MarshalIndent(state, "", "  ")
 
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".bausteinsicht-sync-tmp-*")
+	tmp, err := createTemp(dir, ".bausteinsicht-sync-tmp-*")
 	if err != nil {
 		return fmt.Errorf("SaveState create temp: %w", err)
 	}
@@ -141,6 +141,9 @@ func SaveState(path string, state *SyncState) error {
 }
 
 // tempFile is the temporary file of SaveState (an *os.File).
+// createTemp creates the temporary file SaveState writes; tests replace it.
+var createTemp = func(dir, pattern string) (tempFile, error) { return os.CreateTemp(dir, pattern) }
+
 type tempFile interface {
 	io.WriteCloser
 	Name() string

@@ -210,3 +210,18 @@ func TestRefreshSyncTimeWithoutAMetadataBox(t *testing.T) {
 		t.Error("no metadata box, nothing refreshed")
 	}
 }
+
+func TestSaveStateReportsATemporaryFileThatCannotBeWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".bausteinsicht-sync")
+	old := createTemp
+	createTemp = func(dir, pattern string) (tempFile, error) {
+		return &failingWriteCloser{writeErr: os.ErrInvalid, name: filepath.Join(dir, "tmp")}, nil
+	}
+	t.Cleanup(func() { createTemp = old })
+	if err := SaveState(path, &SyncState{Elements: map[string]ElementState{}}); err == nil || !strings.Contains(err.Error(), "SaveState write") {
+		t.Errorf("%v", err)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("nothing is written")
+	}
+}
