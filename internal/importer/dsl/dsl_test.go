@@ -3,6 +3,7 @@ package dsl
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScanner_SkipWhitespaceAndComments(t *testing.T) {
@@ -434,5 +435,31 @@ func TestParser_CollectArgs(t *testing.T) {
 	args := p.CollectArgs()
 	if len(args) != 2 || args[0] != "a" || args[1] != "b" {
 		t.Errorf("CollectArgs() = %v, want [a b]", args)
+	}
+}
+
+// A closing brace without an opening one made the parser loop for ever:
+// ParseOneStmt returned without consuming it, and ParseStmts called it again.
+func TestParseAllStmtsDoesNotHangOnAnExtraClosingBrace(t *testing.T) {
+	toks, err := Tokenize("a\n}\nb", func(c rune) bool { return c >= 'a' && c <= 'z' }, func(s *Scanner, line int) (Token, error) {
+		var sb strings.Builder
+		ScanIdentBody(s, &sb)
+		return Token{Kind: Ident, Val: sb.String(), Line: line}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := ParseAllStmts(&Parser{Toks: toks})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "unexpected '}'") || !strings.Contains(err.Error(), "line 2") {
+			t.Errorf("an extra closing brace is an error that names the brace and the line: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the parser does not terminate on an extra closing brace")
 	}
 }
