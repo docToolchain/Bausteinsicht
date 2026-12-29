@@ -104,7 +104,12 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return model.WriteFileAtomic(path, ".tmp-*", data)
+	if err := model.WriteFileAtomic(path, ".tmp-*", data); err != nil {
+		return err
+	}
+	// WriteFileAtomic keeps the mode of a file it replaces; these files (cached remote
+	// models, the lock) are 0600 whatever they were before.
+	return os.Chmod(path, 0o600)
 }
 
 // ValidateSources checks the remote model references of a configuration without
