@@ -3,6 +3,7 @@ package schema
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 	"github.com/docToolchain/Bausteinsicht/internal/workspace"
@@ -207,29 +208,10 @@ func (s *JSONSchema) ToJSON() ([]byte, error) {
 
 // helper functions
 
-func findComma(s string) int {
-	for i, c := range s {
-		if c == ',' {
-			return i
-		}
-	}
-	return -1
-}
+func findComma(s string) int { return strings.IndexByte(s, ',') }
 
+// hasOmitempty reports whether the options of a json tag (after the first comma) include omitempty.
 func hasOmitempty(jsonTag string) bool {
-	idx := findComma(jsonTag)
-	if idx < 0 {
-		return false
-	}
-	return json.Unmarshal([]byte(`"`+jsonTag[idx+1:]+`"`), new(string)) == nil &&
-		contains(jsonTag[idx+1:], "omitempty")
-}
-
-func contains(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
+	_, options, found := strings.Cut(jsonTag, ",")
+	return found && strings.Contains(options, "omitempty")
 }
