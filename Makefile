@@ -7,10 +7,42 @@ DIST := dist
         schema-generate schema-validate \
         build-extension package-extension \
         test test-race bench coverage coverage-report e2e-test-report arc42-docs arc42-sequences arc42-drift-check arc42-process-coverage-check arc42-runtime-coverage-check arc42-level2-coverage-check vet staticcheck gosec nilaway govulncheck deadcode \
-        gitleaks golangci-lint check check-duplicates clean install-tools install-hooks
+        gitleaks golangci-lint check check-duplicates clean install-tools install-hooks \
+        all fmt help
 
 # Ensure GOPATH/bin is in PATH for installed tools
 export PATH := $(PATH):$(shell go env GOPATH)/bin
+
+# `make` with no target runs the everyday loop.
+.DEFAULT_GOAL := all
+
+# Everyday developer loop: format, vet, build, test. Uses only the built-in Go
+# toolchain, so it works without `make install-tools`. For the full lint +
+# security gate, use `make check`.
+all: fmt vet build test
+	@echo "✅ all: fmt + vet + build + test done"
+
+# Format all Go sources in place (same formatter the pre-commit hook enforces).
+fmt:
+	go fmt ./...
+	cd scripts/test-report-generator && go fmt ./...
+
+# List the most useful targets.
+help:
+	@echo "Common targets:"
+	@echo "  all            fmt + vet + build + test (default)"
+	@echo "  fmt            gofmt all Go sources in place"
+	@echo "  build          build ./bausteinsicht for this platform"
+	@echo "  build_all      cross-compile into dist/"
+	@echo "  test           run all tests"
+	@echo "  test-race      run all tests with the race detector"
+	@echo "  vet            go vet"
+	@echo "  check          vet + staticcheck + gosec + nilaway + govulncheck + test-race + schema-validate"
+	@echo "  coverage       measure coverage, write coverage/coverage.html"
+	@echo "  schema-generate  regenerate the JSON schemas from the Go types"
+	@echo "  clean          remove the binary and dist/"
+	@echo "  install-tools  install the external analysis tools"
+	@echo "Run 'grep -E \"^[a-zA-Z0-9_-]+:\" Makefile' for the full list."
 
 # Build for the current platform
 build:
