@@ -61,12 +61,14 @@ func TestExportDiagramWarningsAndFailures(t *testing.T) {
 	if !strings.Contains(out, "is not a recognised C4 kind") {
 		t.Errorf("a declared kind without a C4 mapping: %.600s", out)
 	}
-	if _, err := runIn(t, "export-diagram", "--no-validate", "--model", path, "--output", "../outside"); err == nil {
-		t.Error("an output directory outside of the working directory")
+	wantErr := func(what, want string, args ...string) {
+		t.Helper()
+		if _, err := runIn(t, args...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want an error with %q, got %v", what, want, err)
+		}
 	}
-	if _, err := runIn(t, "export-diagram", "--model", path, "--diagram-format", "nonsense"); err == nil {
-		t.Error("an unknown diagram format")
-	}
+	wantErr("an output directory outside of the working directory", "--output", "export-diagram", "--no-validate", "--model", path, "--output", "../outside")
+	wantErr("an unknown diagram format", "unknown diagram format", "export-diagram", "--no-validate", "--model", path, "--diagram-format", "nonsense")
 	// Output that is a file cannot be a directory.
 	blocker := filepath.Join(dir, "blocker")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
@@ -74,22 +76,16 @@ func TestExportDiagramWarningsAndFailures(t *testing.T) {
 	}
 	t.Chdir(dir)
 	for _, f := range []string{"plantuml", "dot"} {
-		if _, err := runIn(t, "export-diagram", "--model", path, "--diagram-format", f, "--output", "blocker"); err == nil {
-			t.Errorf("%s: an output directory that is a file", f)
-		}
+		wantErr(f+": an output directory that is a file", "creating output directory", "export-diagram", "--no-validate", "--model", path, "--diagram-format", f, "--output", "blocker")
 	}
-	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-diagram", "--no-validate", "--model", path, "--format", "json"); err == nil {
-		t.Error("JSON to a failing output")
+	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-diagram", "--no-validate", "--model", path, "--format", "json"); err == nil || !strings.Contains(err.Error(), "writing JSON output") {
+		t.Errorf("JSON to a failing output: %v", err)
 	}
-	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-table", "--no-validate", "--model", path, "--format", "json"); err == nil {
-		t.Error("table JSON to a failing output")
+	if err := executeImportCmdWithWriter(&failAfterWriter{}, "export-table", "--no-validate", "--model", path, "--format", "json"); err == nil || !strings.Contains(err.Error(), "writing JSON output") {
+		t.Errorf("table JSON to a failing output: %v", err)
 	}
-	if _, err := runIn(t, "export-table", "--no-validate", "--model", path, "--format", "json", "--view", "nope"); err == nil {
-		t.Error("an unknown view")
-	}
-	if _, err := runIn(t, "export-table", "--no-validate", "--model", path, "--output", "../outside"); err == nil {
-		t.Error("table output outside of the working directory")
-	}
+	wantErr("an unknown view", "not found", "export-table", "--no-validate", "--model", path, "--format", "json", "--view", "nope")
+	wantErr("table output outside of the working directory", "--output", "export-table", "--no-validate", "--model", path, "--output", "../outside")
 }
 
 func TestLintValidateGraphWriteFailures(t *testing.T) {
@@ -111,8 +107,8 @@ func TestLintValidateGraphWriteFailures(t *testing.T) {
 		{"validate", "--model", path},
 		{"validate", "--model", path, "--format", "json"},
 	} {
-		if err := executeImportCmdWithWriter(&failAfterWriter{}, args...); err == nil {
-			t.Errorf("%v: a failing output is an error", args)
+		if err := executeImportCmdWithWriter(&failAfterWriter{}, args...); err == nil || !strings.Contains(err.Error(), "simulated write failure") {
+			t.Errorf("%v: the error of the output is returned, not the semantic failure: %v", args, err)
 		}
 	}
 	if out, err := runIn(t, "lint", "--model", path); err == nil || !strings.Contains(out, "VIOLATION [c1]") || !strings.Contains(out, "  - ") {

@@ -56,7 +56,10 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Load model for sync.
-	m, _ := model.Load(defaultModelFile) // the embedded sample model, which was just written: it loads
+	m, err := model.Load(defaultModelFile)
+	if err != nil {
+		return exitWithCode(fmt.Errorf("loading model: %w", err), 2) // e.g. a umask that makes the new file unreadable
+	}
 
 	// Generate or use default template.
 	var templateBytes []byte

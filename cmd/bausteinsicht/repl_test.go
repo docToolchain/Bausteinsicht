@@ -231,12 +231,8 @@ func TestReplAutoDetectFallback_FindsModel(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(orig) }()
 
-	// Replace stdin with an empty reader so the REPL loop exits immediately on EOF.
-	oldStdin := os.Stdin
-	r, w, _ := os.Pipe()
-	os.Stdin = r
-	_ = w.Close()
-	defer func() { os.Stdin = oldStdin }()
+	// An empty input, so that the REPL loop exits immediately on EOF.
+	withReplInput(t, strings.NewReader(""))
 
 	cmd := newReplCmd()
 	cmd.SetArgs([]string{})

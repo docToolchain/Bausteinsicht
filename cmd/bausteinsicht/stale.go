@@ -42,6 +42,9 @@ Example:
 	return cmd
 }
 
+// absPath makes a path absolute; it fails when the working directory is gone. Tests replace it.
+var absPath = filepath.Abs
+
 func runStale(cmd *cobra.Command, _ []string) error {
 	modelPath, _ := cmd.Flags().GetString("model")
 	days, _ := cmd.Flags().GetInt("days")
@@ -62,7 +65,10 @@ func runStale(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return exitWithCode(fmt.Errorf("loading model: %w", err), 1)
 	}
-	absModelPath, _ := filepath.Abs(modelPath) // the model was just loaded: the working directory exists
+	absModelPath, err := absPath(modelPath)
+	if err != nil {
+		return exitWithCode(fmt.Errorf("resolving model path: %w", err), 1)
+	}
 
 	config := stale.LoadConfigFromModel(m)
 	if cmd.Flags().Changed("days") {
@@ -95,8 +101,11 @@ func runStale(cmd *cobra.Command, _ []string) error {
 func printStaleResult(result stale.DetectionResult, format string, w io.Writer) error {
 	switch format {
 	case "json":
-		output, _ := stale.FormatJSON(result) // marshaling plain strings and numbers cannot fail
-		_, err := fmt.Fprint(w, output)
+		output, err := stale.FormatJSON(result) // fails for a date outside the years 0..9999
+		if err != nil {
+			return exitWithCode(fmt.Errorf("formatting JSON: %w", err), 1)
+		}
+		_, err = fmt.Fprint(w, output)
 		return err
 	default: // "text"
 		_, err := fmt.Fprint(w, stale.FormatText(result))
@@ -134,7 +143,10 @@ func applyDrawioUnmarking(absModelPath, explicitDrawioFile string, stderr io.Wri
 		return nil
 	}
 	if _, err := os.Stat(drawioFile); err != nil {
-		return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1) // a detected file was just listed, so this is the explicit one
+		if explicitDrawioFile != "" {
+			return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1)
+		}
+		return nil // a detected diagram that is a dangling link is skipped
 	}
 	count, err := stale.UnmarkInDrawio(drawioFile)
 	if err != nil {
@@ -159,7 +171,10 @@ func applyDrawioMarking(elements []stale.StaleElement, absModelPath, explicitDra
 		return nil
 	}
 	if _, err := os.Stat(drawioFile); err != nil {
-		return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1) // a detected file was just listed, so this is the explicit one
+		if explicitDrawioFile != "" {
+			return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1)
+		}
+		return nil // a detected diagram that is a dangling link is skipped
 	}
 	if markErr := stale.MarkInDrawio(elements, drawioFile); markErr != nil {
 		_, _ = fmt.Fprintf(stderr, "Warning: Failed to mark draw.io: %v\n", markErr)

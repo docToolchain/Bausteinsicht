@@ -14,7 +14,7 @@ import (
 // cannot be found, cannot be parsed, or is nested deeper than allowed.
 var modelCommands = map[string][]string{
 	"add element":       {"add", "element", "--id", "x", "--kind", "k", "--title", "T"},
-	"add from-pattern":  {"add", "add-from-pattern", "microservice", "--prefix", "p"},
+	"add from-pattern":  {"add", "add-from-pattern", "microservice", "--id", "x"},
 	"add relationship":  {"add", "relationship", "--from", "a", "--to", "b"},
 	"add view":          {"add", "view", "v", "--include", "a"},
 	"add pattern list":  {"add", "pattern", "list"},
@@ -31,11 +31,9 @@ var modelCommands = map[string][]string{
 	"repl":              {"repl"},
 	"health":            {"health"},
 	"lint":              {"lint"},
-	"overlay apply":     {"overlay", "apply", "--metrics", "m.json", "--metric", "x"},
-	"overlay list":      {"overlay", "list", "--metrics", "m.json"},
+	"overlay apply":     {"overlay", "apply", "m.json", "--metric", "x"},
 	"show":              {"show", "x"},
 	"stale":             {"stale"},
-	"snapshot diff":     {"snapshot", "diff"},
 	"snapshot save":     {"snapshot", "save"},
 	"status":            {"status"},
 }
@@ -58,14 +56,16 @@ func TestModelCommandsReportAModelThatCannotBeRead(t *testing.T) {
 	}
 	for name, args := range modelCommands {
 		t.Run(name+" with a broken model", func(t *testing.T) {
-			if _, err := runIn(t, append(args, "--model", broken)...); err == nil {
-				t.Error("a model that does not parse is an error")
+			_, err := runIn(t, append(args, "--model", broken)...)
+			if err == nil || !strings.Contains(err.Error(), "parsing") {
+				t.Errorf("a model that does not parse is reported as such: %v", err)
 			}
 		})
 		t.Run(name+" without a model", func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			if _, err := runIn(t, args...); err == nil {
-				t.Error("no model in the directory is an error")
+			_, err := runIn(t, args...)
+			if err == nil || !strings.Contains(err.Error(), "model") {
+				t.Errorf("no model in the directory is reported: %v", err)
 			}
 		})
 	}

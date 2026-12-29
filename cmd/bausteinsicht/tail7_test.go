@@ -32,7 +32,7 @@ func TestWorkspaceMergeAndValidateFailures(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "b", "architecture.jsonc"), []byte("{ nope"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfgWithTypo := strings.Replace(`{"workspace":{"name":"ws"},"depthh":1,"models":[{"id":"a","path":"a/architecture.jsonc","prefix":"a"},{"id":"b","path":"b/architecture.jsonc","prefix":"b"}]}`, "\n", "", -1)
+	cfgWithTypo := `{"workspace":{"name":"ws"},"depthh":1,"models":[{"id":"a","path":"a/architecture.jsonc","prefix":"a"},{"id":"b","path":"b/architecture.jsonc","prefix":"b"}]}`
 	typo := filepath.Join(dir, "typo.jsonc")
 	if err := os.WriteFile(typo, []byte(cfgWithTypo), 0o600); err != nil {
 		t.Fatal(err)
