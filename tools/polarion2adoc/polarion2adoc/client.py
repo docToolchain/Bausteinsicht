@@ -92,5 +92,5 @@ class PolarionClient:
                 return data, included
             page += 1
 
-    def download(self, path: str) -> bytes:
-        return self._open(self._url(path, {}), "application/octet-stream, */*")
+    def download(self, path: str, **params: str) -> bytes:
+        return self._open(self._url(path, params), "application/octet-stream, */*")

@@ -71,7 +71,8 @@ class Converter:
     ``image(attachment_id)`` returns the image path or None.
     """
 
-    def __init__(self, link, image, warn):
+    def __init__(self, link, image, warn, caption=None):
+        self.caption = caption
         self.link = link
         self.image = image
         self.warn = warn
@@ -115,6 +116,8 @@ class Converter:
 
     def _block(self, node: Node) -> str:
         tag = node.tag
+        if "polarion-rte-caption-paragraph" in node.attrs.get("class", "") and self.caption:
+            return self._caption(node)
         if tag in ("ul", "ol"):
             return self._list(node, 1)
         if tag == "table":
@@ -139,6 +142,18 @@ class Converter:
         if tag == "p" and not self._has_block(node):
             return self._paragraph(node.children)
         return self._blocks(node)
+
+    def _caption(self, node: Node) -> str:
+        sequence, before, after, seen = "", [], [], False
+        for child in node.children:
+            if isinstance(child, Node) and "data-sequence" in child.attrs:
+                sequence, seen = child.attrs["data-sequence"], True
+            else:
+                (after if seen else before).append(child)
+        if not sequence:
+            return self._paragraph(node.children)
+        text = self._paragraph(after).replace("\n", " ")
+        return self.caption(sequence, text)
 
     def _list(self, node: Node, depth: int) -> str:
         marker = ("." if node.tag == "ol" else "*") * depth

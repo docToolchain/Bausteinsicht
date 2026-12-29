@@ -7,6 +7,7 @@ import re
 import shutil
 from pathlib import Path
 
+from . import sections
 from .fetch import rich_text, safe_name
 from .html2adoc import Converter, escape
 
@@ -22,6 +23,10 @@ def _neutralize(text: str) -> str:
     return DIRECTIVE.sub(lambda _: "\\", text)
 
 
+TOF = "tof"
+MANIFEST = ".polarion2adoc-files"
+
+
 class Renderer:
     def __init__(self, dump_dir: Path, out: Path):
         self.dump_dir = dump_dir
@@ -32,7 +37,10 @@ class Renderer:
         self.documents = dump["documents"]
         self.workitems = dump["workitems"]
         self.attachments = dump.get("attachments", {})
+        self.link_roles = dump.get("linkRoles", {})
         self.warnings: list[str] = []
+        self.captions: list[tuple[str, str, str]] = []  # (sequence, anchor, label) of one document
+        self.images: set[str] = set()
         self.files = self._file_names()
         self.home = self._assign_homes()
 
@@ -89,9 +97,17 @@ class Renderer:
             target = Path("images", *Path(relative).parts[1:])
             (self.out / target).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.dump_dir / relative, self.out / target)
+            self.images.add(target.as_posix())
             return target.as_posix()
 
-        return Converter(link, image, lambda message: self.warnings.append(f"{owner}: {message}"))
+        def caption(sequence: str, text: str) -> str:
+            number = 1 + sum(1 for entry in self.captions if entry[0] == sequence)
+            anchor = safe_name(f"cap-{Path(current_file).stem}-{sequence}-{number}")
+            label = f"{escape(sequence)} {number}: {text}".rstrip(": ")
+            self.captions.append((sequence, anchor, label))
+            return f"[#{anchor}]\n_{label}_"
+
+        return Converter(link, image, lambda message: self.warnings.append(f"{owner}: {message}"), caption)
 
     def _workitem(self, full_id: str, current_file: str, level: int | None) -> str:
         item = self.workitems[full_id]
@@ -107,7 +123,9 @@ class Renderer:
 
         meta = []
         ordered = sorted(attributes.items(), key=lambda kv: (kv[0] != "type", kv[0]))
+        display = item.get("display", {})
         for key, value in ordered:
+            value = display.get(key, value)
             if (key in HIDDEN and key != "type") or value in (None, "", [], False):
                 continue
             if isinstance(value, (str, int, float, bool)):
@@ -125,7 +143,10 @@ class Renderer:
                 out.append("" if key == "description" else f"\n.{key}\n[%hardbreaks]")
                 out.append(body)
 
-        links = [f"* {escape(link['role'])}: {self.reference(link['target'], current_file)}"
+        out.extend(sections.test_steps(item, converter))
+        out.extend(sections.approvals(item))
+        out.extend(sections.comments(item.get("comments", []), converter))
+        links = [f"* {escape(self.link_roles.get(link['role'], link['role']))}: {self.reference(link['target'], current_file)}"
                  f" {escape(self._title(link['target']))}".rstrip() for link in item["links"]]
         hyperlinks = [f"* {escape(h.get('role') or 'hyperlink')}: link:{h['uri'].replace(' ', '%20')}[]"
                       for h in attributes.get("hyperlinks") or []
@@ -138,7 +159,14 @@ class Renderer:
         current = self.files[document["key"]]
         converter = self._converter(document["key"], current)
         title = document["attributes"].get("title") or document["name"]
-        blocks = [f"= {escape(title)}\n:toc:\n:toclevels: 4\n:sectanchors:\n:stem:"]
+        self.captions = []
+        header = f"= {escape(title)}\n:toc:\n:toclevels: 4\n:sectanchors:\n:stem:"
+        display = document.get("display", {})
+        for key in ("type", "status"):
+            value = display.get(key) or document["attributes"].get(key)
+            if value:
+                header += f"\n:polarion-{key}: {' '.join(str(value).split())}"
+        blocks = [header]
         level = 0
         for part in document["parts"]:
             full_id = part["workItem"]
@@ -154,22 +182,35 @@ class Renderer:
                     blocks.append(f"{'=' * min(level + 1, 6)} {text}" if kind == "heading" else f"Referenced: {text}")
             elif kind == "toc":
                 continue  # provided by :toc:
+            elif kind == "tof":
+                sequence = "Table" if "table" in (part.get("wikiText", "") + part["content"]).lower() else "Figure"
+                blocks.append((TOF, sequence))
+            elif kind == "wiki_block":
+                blocks.append(sections.macro(part, lambda i: self.reference(i, current), document["key"],
+                                             self.warnings))
             elif kind == "page_break":
                 blocks.append("<<<")
             elif part["content"]:
                 body = converter.convert(part["content"])
                 if body:
                     blocks.append(body)
-                elif kind in ("wiki_block", "tof"):
-                    self.warnings.append(f"{document['key']}: dynamic block '{kind}' not exported")
-        return _neutralize("\n\n".join(blocks) + "\n")
+        comments = sections.comments(document.get("comments", []), converter, titled=False)
+        if comments:
+            blocks.append("== Comments\n\n" + "\n".join(comments).strip())
+        blocks = [self._figure_list(b[1]) if isinstance(b, tuple) else b for b in blocks]
+        return _neutralize("\n\n".join(b for b in blocks if b) + "\n")
+
+    def _figure_list(self, sequence: str) -> str:
+        entries = [f"* <<{anchor},{label.replace('>>', '> >')}>>"
+                   for kind, anchor, label in self.captions if kind == sequence]
+        return f".List of {sequence.lower()}s\n" + "\n".join(entries) if entries else ""
 
     def _traceability(self) -> str:
         rows = []
         for full_id in sorted(self.home):
             for link in self.workitems[full_id]["links"]:
                 rows.append(
-                    f"| {self.reference(full_id, 'traceability.adoc')} | {escape(link['role'])} "
+                    f"| {self.reference(full_id, 'traceability.adoc')} | {escape(self.link_roles.get(link['role'], link['role']))} "
                     f"| {self.reference(link['target'], 'traceability.adoc')}"
                 )
         if not rows:
@@ -191,4 +232,17 @@ class Renderer:
         for name in written:
             index.append(f"include::{name}[leveloffset=+1]\n")
         (self.out / "index.adoc").write_text("\n".join(index), encoding="utf-8")
-        return written + ["index.adoc"]
+        written.append("index.adoc")
+        self._prune(written + sorted(self.images))
+        return written
+
+    def _prune(self, current: list[str]) -> None:
+        """Delete files an earlier run generated that no longer exist in Polarion."""
+        manifest = self.out / MANIFEST
+        previous = manifest.read_text(encoding="utf-8").splitlines() if manifest.is_file() else []
+        root = self.out.resolve()
+        for name in set(previous) - set(current):
+            path = (self.out / name).resolve()
+            if path.is_relative_to(root) and path.is_file():
+                path.unlink()
+        manifest.write_text("\n".join(current) + "\n", encoding="utf-8")

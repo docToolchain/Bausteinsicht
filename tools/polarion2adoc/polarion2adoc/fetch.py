@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from .client import PolarionClient, PolarionError, quote
+from .extras import FEATURES, Extras
 
 IMAGE_REF = re.compile(r"""src\s*=\s*["'](?:workitemimg|attachment):([^"']+)["']""")
 
@@ -34,7 +35,8 @@ def rich_text(value) -> str:
 
 
 class Fetcher:
-    def __init__(self, client: PolarionClient, out: Path, project: str, log=print):
+    def __init__(self, client: PolarionClient, out: Path, project: str, log=print,
+                 revision: str | None = None, features=FEATURES, macros=()):
         self.client = client
         self.out = out
         self.project = project
@@ -42,6 +44,9 @@ class Fetcher:
         self.workitems: dict[str, dict] = {}
         self.documents: list[dict] = []
         self.attachments: dict[str, str] = {}  # "<owner>#<attachment id>" -> relative file
+        self.at = {"revision": revision} if revision else {}
+        self.features = frozenset(features)
+        self.extras = Extras(self, macros)
 
     def list_documents(self, space: str | None) -> list[tuple[str, str]]:
         project = quote(self.project)
@@ -57,10 +62,11 @@ class Fetcher:
     def fetch_document(self, space: str, name: str) -> None:
         self.log(f"document {space}/{name}")
         base = f"/projects/{quote(self.project)}/spaces/{quote(space)}/documents/{quote(name)}"
-        attributes = self.client.get(base, **{"fields[documents]": "@all"})["data"].get("attributes", {})
+        attributes = self.client.get(base, **{"fields[documents]": "@all"}, **self.at)["data"].get("attributes", {})
         data, included = self.client.get_all(
             f"{base}/parts",
             **{"include": "workItem", "fields[document_parts]": "@all", "fields[workitems]": "@all"},
+            **self.at,
         )
         for item in included:
             if item.get("type") == "workitems":
@@ -77,19 +83,23 @@ class Fetcher:
                     "content": attrs.get("content", ""),
                     "external": bool(attrs.get("external")),
                     "workItem": related.get("id"),
+                    "wikiText": attrs.get("wikiText", ""),
                 }
             )
         key = f"{self.project}/{space}/{name}"
         for part in parts:
             self._fetch_images(part["content"], f"{base}/attachments", key)
-        self.documents.append(
-            {"key": key, "space": space, "name": name, "attributes": attributes, "parts": parts}
-        )
+            if part["type"] == "wiki_block":
+                self.extras.macro(part, key)
+        document = {"key": key, "space": space, "name": name, "attributes": attributes, "parts": parts}
+        self.extras.document(document, base)
+        self.documents.append(document)
 
     def fetch_query(self, query: str) -> None:
         """Fetch work items by Lucene query, independent of any document."""
         data, _ = self.client.get_all(
-            f"/projects/{quote(self.project)}/workitems", query=query, **{"fields[workitems]": "@all"}
+            f"/projects/{quote(self.project)}/workitems", query=query, **{"fields[workitems]": "@all"},
+            **self.at,
         )
         parts = []
         for item in data:
@@ -118,7 +128,7 @@ class Fetcher:
                 self.log(f"work item details {number}/{total}")
             try:
                 links, _ = self.client.get_all(
-                    f"{base}/linkedworkitems", **{"fields[linkedworkitems]": "@all"}
+                    f"{base}/linkedworkitems", **{"fields[linkedworkitems]": "@all"}, **self.at
                 )
             except PolarionError as err:
                 self.log(f"warning: links of {full_id}: {err}")
@@ -128,6 +138,7 @@ class Fetcher:
                 segments = link.get("id", "").split("/")
                 if len(segments) == 5:
                     item["links"].append({"role": segments[2], "target": f"{segments[3]}/{segments[4]}"})
+            self.extras.workitem(full_id, item, base)
             for value in item["attributes"].values():
                 self._fetch_images(rich_text(value), f"{base}/attachments", full_id)
 
@@ -138,7 +149,7 @@ class Fetcher:
                 continue
             relative = Path("attachments", safe_name(owner), safe_name(attachment_id))
             try:
-                content = self.client.download(f"{base}/{quote(attachment_id)}/content")
+                content = self.client.download(f"{base}/{quote(attachment_id)}/content", **self.at)
             except PolarionError as err:
                 self.log(f"warning: attachment {attachment_id} of {owner}: {err}")
                 continue
@@ -155,6 +166,7 @@ class Fetcher:
             "documents": self.documents,
             "workitems": self.workitems,
             "attachments": self.attachments,
+            "linkRoles": self.extras.link_roles(),
         }
         path = self.out / "dump.json"
         path.write_text(json.dumps(dump, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8")
