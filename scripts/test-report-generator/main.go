@@ -72,7 +72,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	// Generate report
-	report := generateReport(testResults, coverageData, coverageDetails)
+	report := generate(testResults, coverageData, coverageDetails)
 
 	// Detect performance regressions
 	regressions := report.DetectPerformanceRegression(*slowThreshold)
@@ -95,7 +95,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Output report in requested format
 	switch *outputFormat {
 	case "json":
-		output, _ := json.MarshalIndent(report, "", "  ") // plain data: cannot fail
+		output, err := json.MarshalIndent(report, "", "  ") // fails for a NaN or an infinite number
+		if err != nil {
+			fmt.Fprintf(stderr, "Error marshaling JSON: %v\n", err)
+			return 1
+		}
 		fmt.Fprintln(stdout, string(output))
 	case "markdown":
 		fmt.Fprint(stdout, report.RenderMarkdown())
@@ -199,6 +203,9 @@ func loadReport(path string) (*Report, error) {
 	}
 	return &report, nil
 }
+
+// generate builds the report; tests replace it.
+var generate = generateReport
 
 func generateReport(tests []TestResult, coverage map[string]*CoverageInfo, details *CoverageDetails) *Report {
 	stats := aggregateTests(tests)

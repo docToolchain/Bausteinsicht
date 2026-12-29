@@ -52,7 +52,10 @@ func (m *Manager) Save(snapshot *Snapshot) error {
 
 	// Write snapshot file
 	snapshotFile := m.snapshotFilePath(snapshot.ID)
-	data, _ := json.MarshalIndent(snapshot, "", "  ") // plain data: cannot fail
+	data, err := json.MarshalIndent(snapshot, "", "  ") // fails for a time outside the years 0..9999
+	if err != nil {
+		return fmt.Errorf("marshaling snapshot: %w", err)
+	}
 	if err := os.WriteFile(snapshotFile, data, fileMode0644); err != nil {
 		return fmt.Errorf("writing snapshot file: %w", err)
 	}
@@ -155,7 +158,12 @@ func (m *Manager) updateIndex(snapshot *Snapshot) error {
 	index.UpdatedAt = time.Now().UTC()
 
 	// Write updated index
-	data, _ := json.MarshalIndent(index, "", "  ") // plain data: cannot fail
+	// The index was read from disk: a time that json.Unmarshal accepted and json.Marshal refuses
+	// (an offset of +24:00) must not replace the index with nothing.
+	data, err := json.MarshalIndent(index, "", "  ")
+	if err != nil {
+		return err
+	}
 	return os.WriteFile(indexPath, data, fileMode0644)
 }
 
@@ -178,7 +186,10 @@ func (m *Manager) removeFromIndex(id string) error {
 	index.Snapshots = removeMetadataByID(index.Snapshots, id)
 	index.UpdatedAt = time.Now().UTC()
 
-	updatedData, _ := json.MarshalIndent(index, "", "  ") // plain data: cannot fail
+	updatedData, err := json.MarshalIndent(index, "", "  ")
+	if err != nil {
+		return err
+	}
 
 	return os.WriteFile(indexPath, updatedData, fileMode0644)
 }

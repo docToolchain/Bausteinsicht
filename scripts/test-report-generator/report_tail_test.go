@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,5 +62,20 @@ func TestPassRateTrendIconWorse(t *testing.T) {
 	trends := []TrendData{{Timestamp: "1", PassRate: 100}, {Timestamp: "2", PassRate: 90}}
 	if got := passRateTrendIcon(trends, trends[1]); got != "📉" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestRunJSONReportThatCannotBeWritten(t *testing.T) {
+	// A NaN is no JSON number; the report carries a pass rate.
+	old := generate
+	generate = func([]TestResult, map[string]*CoverageInfo, *CoverageDetails) *Report {
+		r := &Report{}
+		r.Tests.PassRate = math.NaN()
+		return r
+	}
+	t.Cleanup(func() { generate = old })
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-format", "json"}, strings.NewReader(""), &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "marshaling JSON") {
+		t.Errorf("code %d, err %q", code, errOut.String())
 	}
 }
