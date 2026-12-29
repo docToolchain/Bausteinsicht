@@ -206,3 +206,9 @@ func TestAnalyzerEmptyModel(t *testing.T) {
 		t.Errorf("expected max depth 0, got %d", result.MaxDepth)
 	}
 }
+
+func TestBetweennessOfASingleElementIsZero(t *testing.T) {
+	if betweennessScore(0, 1) != 0 || betweennessScore(0, 0) != 0 || betweennessScore(2, 3) != 1 {
+		t.Error("betweennessScore")
+	}
+}
