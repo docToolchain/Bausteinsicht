@@ -587,6 +587,31 @@ func TestCreateElementSubCells_OverflowHidden(t *testing.T) {
 	}
 }
 
+// TestCreateElementSubCells_Pinned verifies that sub-cells carry pinX=both and
+// pinY=top, so their width follows the shape when it is resized by hand in
+// draw.io (>= 33.0.2) and no layout disturbs them on move (#882).
+func TestCreateElementSubCells_Pinned(t *testing.T) {
+	page := newInternalTestPage(t)
+	data := ElementData{
+		ID: "svc", Kind: "container", Title: "Service", Technology: "Go", Description: "d",
+		ParentID: "1", Width: 240, Height: 150, SubCells: testSubCellTemplates(),
+	}
+	if err := page.CreateElement(data, "rounded=1;container=1;"); err != nil {
+		t.Fatalf("CreateElement: %v", err)
+	}
+	root := page.Root()
+	for _, suffix := range []string{"-title", "-tech", "-desc"} {
+		cell := findCellByID(root, "svc"+suffix)
+		if cell == nil {
+			t.Fatalf("sub-cell %s not found", suffix)
+		}
+		style := cell.SelectAttrValue("style", "")
+		if !strings.Contains(style, "pinX=both") || !strings.Contains(style, "pinY=top") {
+			t.Errorf("sub-cell %s: expected pinX=both;pinY=top in style, got %q", suffix, style)
+		}
+	}
+}
+
 // TestCreateElementSubCells_DescTruncated verifies that long descriptions are
 // truncated in the sub-cell while the full text remains in the tooltip. (#307)
 func TestCreateElementSubCells_DescTruncated(t *testing.T) {

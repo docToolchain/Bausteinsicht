@@ -163,7 +163,14 @@ func createTextSubCell(root *etree.Element, id, parentID, value string, sub *Sub
 	// to the parent element. This lets users grab the whole shape at once.
 	// overflow=hidden clips text at the fixed sub-cell boundary; the full
 	// content remains accessible via the element's tooltip attribute.
-	style := setStyleFlags(sub.Style, "pointerEvents=0", "overflow=hidden", styleHTML)
+	//
+	// pinX=both makes the sub-cell's width follow the parent shape when it is
+	// resized by hand in draw.io (>= 33.0.2); pinY=top keeps its offset from
+	// the top and its height. Pins override movable=0/resizable=0 on the pinned
+	// axis and involve no layout, so moving the shape leaves the sub-cells
+	// alone (unlike childLayout=stackLayout). Older draw.io ignores the keys,
+	// falling back to the fixed widths that `repair-boxes` refits (#882).
+	style := setStyleFlags(sub.Style, "pointerEvents=0", "overflow=hidden", "pinX=both", "pinY=top", styleHTML)
 	cell.CreateAttr("style", style)
 	cell.CreateAttr("vertex", "1")
 	cell.CreateAttr("connectable", "0")
