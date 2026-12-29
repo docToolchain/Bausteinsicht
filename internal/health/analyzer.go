@@ -37,10 +37,7 @@ func (a *Analyzer) Analyze() *HealthScore {
 		totalWeight += cat.Weight
 	}
 
-	overall := totalScore / totalWeight
-	if totalWeight == 0 {
-		overall = 0
-	}
+	overall := totalScore / totalWeight // the weights of the five categories are fixed and add up to 1
 
 	return &HealthScore{
 		Overall:    overall,

@@ -112,9 +112,6 @@ func elementArgs(kind string, elem model.Element, title string) []string {
 	for len(args) > 1 && args[len(args)-1] == "" {
 		args = args[:len(args)-1]
 	}
-	if tech != "" && hasTechnologySlot(kind) && len(args) == 1 {
-		args = []string{title, "", tech}
-	}
 	// The tags come after the technology slot, or after the description for
 	// person and softwareSystem; the kinds external_system and datastore are
 	// written as the tags that select them on import.
