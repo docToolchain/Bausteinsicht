@@ -13,7 +13,7 @@ const (
 // ExpandPattern takes a pattern definition and applies variable substitution
 // to generate concrete elements and relationships.
 // baseID is used for {base}, title is used for {Title} and {BASE}.
-func ExpandPattern(pattern PatternDefinition, baseID, title string) ([]Element, []Relationship, error) {
+func ExpandPattern(pattern PatternDefinition, baseID, title string) ([]Element, []Relationship) {
 	if title == "" {
 		title = baseID
 	}
@@ -42,7 +42,7 @@ func ExpandPattern(pattern PatternDefinition, baseID, title string) ([]Element, 
 		}
 	}
 
-	return elements, relationships, nil
+	return elements, relationships
 }
 
 // expandPatternElement recursively expands an element template, including children
@@ -68,7 +68,7 @@ func expandPatternElement(tmpl PatternElement, vars map[string]string) Element {
 }
 
 // ExpandPatternIDs applies variable substitution to element and relationship IDs
-func ExpandPatternIDs(pattern PatternDefinition, baseID string) ([]string, []string, error) {
+func ExpandPatternIDs(pattern PatternDefinition, baseID string) ([]string, []string) {
 	vars := map[string]string{
 		placeholderBase:      baseID,
 		placeholderBaseUpper: strings.ToUpper(baseID),
@@ -84,7 +84,7 @@ func ExpandPatternIDs(pattern PatternDefinition, baseID string) ([]string, []str
 		relIDs[i] = replaceVars(tmpl.ID, vars)
 	}
 
-	return elemIDs, relIDs, nil
+	return elemIDs, relIDs
 }
 
 // expandPatternElementIDs recursively extracts all element IDs from a pattern element
@@ -132,12 +132,12 @@ func ExpandPatternTopLevelIDs(pattern PatternDefinition, baseID string) []string
 // already exist in the model. The children of the pattern live below the new
 // top-level elements, so an unrelated element with the ID of a child is no
 // conflict.
-func CheckPatternConflicts(m *BausteinsichtModel, pattern PatternDefinition, baseID string) ([]string, error) {
+func CheckPatternConflicts(m *BausteinsichtModel, pattern PatternDefinition, baseID string) []string {
 	var conflicts []string
 	for _, id := range ExpandPatternTopLevelIDs(pattern, baseID) {
 		if _, exists := m.Model[id]; exists {
 			conflicts = append(conflicts, id)
 		}
 	}
-	return conflicts, nil
+	return conflicts
 }

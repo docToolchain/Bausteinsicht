@@ -24,20 +24,28 @@ func WriteFileAtomic(path, tmpPattern string, data []byte) error {
 		return fmt.Errorf("creating temp file: %w", err)
 	}
 	tmpName := tmp.Name()
-	if err := fillTemp(tmp, mode, exists, data); err != nil {
-		_ = os.Remove(tmpName)
-		return err
+	err = fillTemp(tmp, mode, exists, data)
+	if err == nil {
+		if rerr := os.Rename(tmpName, path); rerr != nil {
+			err = fmt.Errorf("renaming temp file: %w", rerr)
+		}
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err != nil {
 		_ = os.Remove(tmpName)
-		return fmt.Errorf("renaming temp file: %w", err)
 	}
-	return nil
+	return err
+}
+
+// tempFile is what fillTemp needs of the temporary file (an *os.File).
+type tempFile interface {
+	Chmod(mode os.FileMode) error
+	Write(p []byte) (int, error)
+	Close() error
 }
 
 // fillTemp gives the temporary file the mode of the file it will replace (if
 // there is one), writes data to it and closes it.
-func fillTemp(tmp *os.File, mode os.FileMode, replaces bool, data []byte) error {
+func fillTemp(tmp tempFile, mode os.FileMode, replaces bool, data []byte) error {
 	if replaces {
 		if err := tmp.Chmod(mode); err != nil {
 			_ = tmp.Close()
