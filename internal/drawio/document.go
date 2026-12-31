@@ -3,7 +3,10 @@ package drawio
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/beevik/etree"
 
@@ -12,8 +15,13 @@ import (
 
 // Document represents a draw.io file (mxfile).
 type Document struct {
-	tree *etree.Document
+	tree       *etree.Document
+	sourceHash string
 }
+
+// SourceHash is the SHA-256 of the bytes read by LoadDocument, before any
+// page changes made by sync. A new in-memory document has no source hash.
+func (d *Document) SourceHash() string { return d.sourceHash }
 
 // Page represents a single page (diagram element) within a Document.
 type Page struct {
@@ -23,8 +31,16 @@ type Page struct {
 // LoadDocument parses a draw.io XML file from disk.
 // It validates the document structure to prevent data loss from corrupt files.
 func LoadDocument(path string) (*Document, error) {
+	// Open the caller-selected input once, as etree.ReadFromFile does,
+	// so the hash covers exactly the bytes passed to the parser.
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("LoadDocument %q: %w", path, err)
+	}
+	defer f.Close()
+	h := sha256.New()
 	tree := etree.NewDocument()
-	if err := tree.ReadFromFile(path); err != nil {
+	if _, err := tree.ReadFrom(io.TeeReader(f, h)); err != nil {
 		return nil, fmt.Errorf("LoadDocument %q: %w", path, err)
 	}
 
@@ -49,7 +65,7 @@ func LoadDocument(path string) (*Document, error) {
 		}
 	}
 
-	return &Document{tree: tree}, nil
+	return &Document{tree: tree, sourceHash: fmt.Sprintf("sha256:%x", h.Sum(nil))}, nil
 }
 
 // SaveDocument writes a Document to disk using an atomic temp-file + rename.

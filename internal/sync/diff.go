@@ -2,6 +2,7 @@ package sync
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -226,7 +227,7 @@ func DetectChanges(m *model.BausteinsichtModel, doc *drawio.Document, lastState 
 	cs := &ChangeSet{}
 
 	flatModel, _ := model.FlattenElements(m)
-	drawioElems := extractDrawioElements(doc, lastState.Elements, cs)
+	drawioElems := extractDrawioElements(doc, lastState, cs)
 	visibleElems := computeVisibleElements(m)
 	newPageOnly := computeNewPageOnlyElements(m, newPageIDs)
 	detectElementChanges(cs, flatModel, drawioElems, lastState, visibleElems, newPageOnly)
@@ -270,11 +271,12 @@ func onPage(snaps []pageSnapshot, page string) bool {
 // cs gets a warning that names the ignored values (#684).
 // It reads from child text sub-cells first, falling back to HTML label parsing
 // for backward compatibility with older draw.io files.
-func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, cs *ChangeSet) map[string]drawioElemSnapshot {
+func extractDrawioElements(doc *drawio.Document, state *SyncState, cs *ChangeSet) map[string]drawioElemSnapshot {
+	last := state.Elements
 	byID, order := collectPageSnapshots(doc, last)
 	result := make(map[string]drawioElemSnapshot, len(byID))
 	for _, id := range order {
-		preserveBoundaryTechnology(byID[id], last[id])
+		preserveBoundaryTechnology(id, byID[id], state, doc.SourceHash(), cs)
 		result[id] = chooseElementSnapshot(id, byID[id], last, cs)
 	}
 	return result
@@ -340,23 +342,33 @@ func snapshotOfElementCell(page *drawio.Page, obj *etree.Element, previousTech s
 }
 
 // Old sync could save a boundary preview and leave an ordinary view
-// without technology (#874). Only discount the missing value when the
-// boundary corroborates the saved fields. Reconciliation repairs the cell.
-func preserveBoundaryTechnology(snaps []pageSnapshot, last ElementState) {
+// without technology (#874). The same cells can result from deleting the
+// attribute by hand. Only repair a diagram known to be unchanged.
+func preserveBoundaryTechnology(id string, snaps []pageSnapshot, state *SyncState, sourceHash string, cs *ChangeSet) {
+	last := state.Elements[id]
 	if last.Technology == "" || !drawio.LooksLikeLabelPreview(last.Description) {
 		return
 	}
-	for _, ps := range snaps {
+	known := sourceHash != "" && state.DrawioHash != ""
+	if known && sourceHash != state.DrawioHash {
+		return // A diagram edit must participate in the normal three-way diff.
+	}
+	if !slices.ContainsFunc(snaps, func(ps pageSnapshot) bool {
 		s := ps.snap
-		if s.kind != last.Kind+"_boundary" || s.technology != last.Technology || s.description != last.Description {
+		return s.kind == last.Kind+"_boundary" && s.technology == last.Technology && s.description == last.Description
+	}) {
+		return
+	}
+	for i, ps := range snaps {
+		if !ps.missingTech || ps.snap.kind != last.Kind || ps.snap.description != last.Description {
 			continue
 		}
-		for i, other := range snaps {
-			if other.missingTech && other.snap.kind == last.Kind && other.snap.description == last.Description {
-				snaps[i].snap.technology = last.Technology
-			}
+		if !known {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Technology conflict for %q: diagram hash unavailable, treating missing technology on page %q as a deletion", id, ps.page))
+			return
 		}
-		return
+		snaps[i].snap.technology = last.Technology
 	}
 }
 

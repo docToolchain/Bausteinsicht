@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/docToolchain/Bausteinsicht/internal/drawio"
+	bsync "github.com/docToolchain/Bausteinsicht/internal/sync"
 )
 
-// #874: changing technology and adding a scoped view in the same sync
-// used to turn the boundary's display text into model edits on later runs.
-func TestSyncNewScopeBoundaryPreservesFields(t *testing.T) {
-	const initial = `// architecture.jsonc, step 1
+func syncNewScopeBoundary(t *testing.T, description string) (string, string) {
+	t.Helper()
+	initial := `// architecture.jsonc, step 1
 {
   "specification": { "elements": {
     "system":    { "notation": "Software System", "container": true },
@@ -19,7 +19,7 @@ func TestSyncNewScopeBoundaryPreservesFields(t *testing.T) {
     "component": { "notation": "Component" } } },
   "model": { "s": { "kind": "system", "title": "S", "children": {
     "c": { "kind": "container", "title": "C",
-           "description": "A description that is clearly longer than sixty characters in total" } } } },
+           "description": "` + description + `" } } } },
   "views": { "containers": { "title": "Containers", "scope": "s", "include": ["s.*"] } }
 }`
 	bin, dir := buildBinary(t), t.TempDir()
@@ -33,6 +33,15 @@ func TestSyncNewScopeBoundaryPreservesFields(t *testing.T) {
 	).Replace(initial)
 	writeFile(t, path, edited)
 	runCLI(t, bin, dir, "sync")
+	return dir, edited
+}
+
+// #874: changing technology and adding a scoped view in the same sync
+// used to turn the boundary's display text into model edits on later runs.
+func TestSyncNewScopeBoundaryPreservesFields(t *testing.T) {
+	bin := buildBinary(t)
+	dir, edited := syncNewScopeBoundary(t, "A description that is clearly longer than sixty characters in total")
+	path := filepath.Join(dir, "architecture.jsonc")
 	doc := assertDrawioWellFormed(t, filepath.Join(dir, "architecture.drawio"))
 	boundary := mustGetPage(t, doc, "components").FindElement("s.c")
 	if boundary == nil || boundary.SelectAttrValue("bausteinsicht_kind", "") != "container_boundary" {
@@ -110,6 +119,9 @@ func TestSyncScopeBoundaryEdits(t *testing.T) {
 			if err := drawio.SaveDocument(diagram, doc); err != nil {
 				t.Fatal(err)
 			}
+			if tc.name == "upgrade" {
+				recordDiagramHash(t, dir, diagram)
+			}
 			for i := 0; i < 4; i++ {
 				out := runCLI(t, bin, dir, "sync")
 				if got := readFile(t, path); got != want {
@@ -120,5 +132,74 @@ func TestSyncScopeBoundaryEdits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The same ordinary cell can be missing technology because the last sync
+// wrote it that way or because the user deleted the attribute afterwards.
+func TestSyncBoundaryTechnologyDeletion(t *testing.T) {
+	bin := buildBinary(t)
+	for _, scenario := range []string{"upgrade", "delete", "unknown hash"} {
+		t.Run(scenario, func(t *testing.T) {
+			dir, edited := syncNewScopeBoundary(t, strings.Repeat("a", 59)+"…")
+			diagram := filepath.Join(dir, "architecture.drawio")
+			doc := assertDrawioWellFormed(t, diagram)
+			page := mustGetPage(t, doc, "containers")
+			obj := page.FindElement("s.c")
+			if obj == nil || obj.SelectAttrValue("technology", "") != "Go" {
+				t.Fatal("expected the ordinary cell to carry Go")
+			}
+			obj.RemoveAttr("technology")
+			if _, tech, _ := page.ReadElementFields(obj); tech != "" {
+				t.Fatal("expected technology only in the attribute")
+			}
+			if err := drawio.SaveDocument(diagram, doc); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "upgrade" {
+				recordDiagramHash(t, dir, diagram)
+			} else {
+				edited = strings.Replace(edited, `"technology": "Go"`, `"technology": ""`, 1)
+				if scenario == "unknown hash" {
+					recordDiagramHash(t, dir, "")
+				}
+			}
+			out := runCLI(t, bin, dir, "sync")
+			if scenario == "unknown hash" && !strings.Contains(out, "Technology conflict") {
+				t.Errorf("missing conflict warning: %s", out)
+			}
+			for i := 0; i < 4; i++ {
+				if i > 0 {
+					out = runCLI(t, bin, dir, "sync")
+					if !strings.Contains(out, "Already in sync") {
+						t.Fatalf("unexpected further change: %s", out)
+					}
+				}
+				if got := readFile(t, filepath.Join(dir, "architecture.jsonc")); got != edited {
+					t.Fatalf("unexpected model after sync: %s\n%s", got, out)
+				}
+			}
+		})
+	}
+}
+
+// Old sync saved the hash of the already damaged diagram. Keep the state
+// checksum valid so these fixtures exercise the same path as a real upgrade.
+func recordDiagramHash(t *testing.T, dir, diagram string) {
+	t.Helper()
+	path := filepath.Join(dir, ".bausteinsicht-sync")
+	state, err := bsync.LoadState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.DrawioHash = ""
+	if diagram != "" {
+		state.DrawioHash, err = bsync.ComputeHash(diagram)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := bsync.SaveState(path, state); err != nil {
+		t.Fatal(err)
 	}
 }
