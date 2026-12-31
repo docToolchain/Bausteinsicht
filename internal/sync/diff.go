@@ -63,6 +63,7 @@ type ChangeSet struct {
 type drawioElemSnapshot struct {
 	title       string
 	technology  string
+	techInBoth  bool // The cell has both technology text and a technology attribute.
 	description string
 	kind        string
 }
@@ -326,8 +327,10 @@ func snapshotOfElementCell(page *drawio.Page, obj *etree.Element, previousTech s
 	kind := obj.SelectAttrValue("bausteinsicht_kind", "")
 	// A boundary also exposes technology in the data panel. An unchanged
 	// label must not hide an edit there (#874). Keep label edits intact.
-	if technology == "" || (strings.HasSuffix(kind, "_boundary") && technology == previousTech) {
-		technology = obj.SelectAttrValue(fieldTechnology, technology)
+	attr := obj.SelectAttr(fieldTechnology)
+	techInBoth := technology != "" && attr != nil
+	if attr != nil && (technology == "" || (strings.HasSuffix(kind, "_boundary") && technology == previousTech)) {
+		technology = attr.Value
 	}
 	description := obj.SelectAttrValue("tooltip", "")
 	if description == "" {
@@ -336,6 +339,7 @@ func snapshotOfElementCell(page *drawio.Page, obj *etree.Element, previousTech s
 	return drawioElemSnapshot{
 		title:       title,
 		technology:  technology,
+		techInBoth:  techInBoth,
 		description: description,
 		kind:        kind,
 	}
@@ -343,19 +347,19 @@ func snapshotOfElementCell(page *drawio.Page, obj *etree.Element, previousTech s
 
 // Old sync could save a boundary preview and leave an ordinary view
 // without technology (#874). The same cells can result from deleting the
-// attribute by hand. Only repair a diagram known to be unchanged.
+// ordinary attribute by hand. On a changed diagram, a surviving boundary
+// copy takes precedence only if its other copy is missing too.
 func preserveBoundaryTechnology(id string, snaps []pageSnapshot, state *SyncState, sourceHash string, cs *ChangeSet) {
 	last := state.Elements[id]
 	if last.Technology == "" || !drawio.LooksLikeLabelPreview(last.Description) {
 		return
 	}
 	known := sourceHash != "" && state.DrawioHash != ""
-	if known && sourceHash != state.DrawioHash {
-		return // A diagram edit must participate in the normal three-way diff.
-	}
+	changed := known && sourceHash != state.DrawioHash
 	if !slices.ContainsFunc(snaps, func(ps pageSnapshot) bool {
 		s := ps.snap
-		return s.kind == last.Kind+"_boundary" && s.technology == last.Technology && s.description == last.Description
+		return s.kind == last.Kind+"_boundary" && s.technology == last.Technology &&
+			s.description == last.Description && (!changed || !s.techInBoth)
 	}) {
 		return
 	}
@@ -367,6 +371,11 @@ func preserveBoundaryTechnology(id string, snaps []pageSnapshot, state *SyncStat
 			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
 				"Technology conflict for %q: diagram hash unavailable, treating missing technology on page %q as a deletion", id, ps.page))
 			return
+		}
+		if changed {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Technology conflict for %q: keeping %q from the remaining boundary copy despite missing technology on page %q",
+				id, last.Technology, ps.page))
 		}
 		snaps[i].snap.technology = last.Technology
 	}

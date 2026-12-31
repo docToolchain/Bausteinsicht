@@ -264,7 +264,7 @@ An edited label still takes precedence over an unchanged attribute.
 Removing only the boundary attribute leaves the label value in use.
 Removing only the technology line leaves the attribute value in use.
 An explicit `technology=""` on the boundary clears the value when its label still shows the last synced technology.
-On an ordinary page with no technology sub-cell, deleting the attribute clears the technology.
+On an ordinary page with no technology sub-cell, deleting the attribute clears the technology when both boundary copies are still present.
 If both copies were edited differently, sync uses the label and warns about the ignored attribute value.
 A concurrent model title edit is preserved, and the usual model-wins conflict rule applies if the model also changed the technology.
 
@@ -273,9 +273,14 @@ Other edits, including text ending in `…`, still count.
 If the model retains the full text, forward sync can restore a shortened tooltip.
 
 Older versions could save the 60-character preview in the model and drop the technology from an ordinary view.
-Sync restores that missing technology only when the boundary confirms the saved value, both views match the saved preview and the SHA-256 of the loaded diagram bytes matches the recorded `drawio_hash`.
-A changed diagram follows normal edit detection, even when a complete 60-character description ends in `…`.
-If the hash is unavailable in this ambiguous case, sync warns about the conflict and treats the missing technology as a deletion.
+When both views match the saved preview and the boundary still confirms the saved technology, sync distinguishes these cases:
+
+* If the loaded diagram matches the saved `drawio_hash`, sync repairs the missing technology on the ordinary page.
+* If the diagram changed and both boundary copies remain, the ordinary page's deletion takes effect.
+* If the diagram changed and only one boundary copy remains, that copy takes precedence over the missing ordinary value. Sync keeps the saved technology and warns because the file hash cannot identify which page was edited.
+* If the hash is unavailable, sync warns about the conflict and treats the missing ordinary value as a deletion.
+
+An explicit empty boundary attribute or removal of both copies does not confirm the saved technology.
 The original description cannot be inferred from the preview.
 
 ==== Boundary Creation

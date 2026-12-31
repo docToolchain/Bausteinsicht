@@ -139,7 +139,11 @@ func TestSyncScopeBoundaryEdits(t *testing.T) {
 // wrote it that way or because the user deleted the attribute afterwards.
 func TestSyncBoundaryTechnologyDeletion(t *testing.T) {
 	bin := buildBinary(t)
-	for _, scenario := range []string{"upgrade", "delete", "unknown hash"} {
+	const (
+		removeAttr = "upgrade then remove boundary attribute"
+		removeLine = "upgrade then remove boundary line"
+	)
+	for _, scenario := range []string{"upgrade", "delete", "unknown hash", removeAttr, removeLine} {
 		t.Run(scenario, func(t *testing.T) {
 			dir, edited := syncNewScopeBoundary(t, strings.Repeat("a", 59)+"…")
 			diagram := filepath.Join(dir, "architecture.drawio")
@@ -156,16 +160,31 @@ func TestSyncBoundaryTechnologyDeletion(t *testing.T) {
 			if err := drawio.SaveDocument(diagram, doc); err != nil {
 				t.Fatal(err)
 			}
-			if scenario == "upgrade" {
+			switch scenario {
+			case "upgrade":
 				recordDiagramHash(t, dir, diagram)
-			} else {
+			case removeAttr, removeLine:
+				recordDiagramHash(t, dir, diagram)
+				boundary := mustGetPage(t, doc, "components").FindElement("s.c")
+				if boundary == nil {
+					t.Fatal("missing boundary")
+				}
+				if scenario == removeAttr {
+					boundary.RemoveAttr("technology")
+				} else {
+					boundary.CreateAttr("label", drawio.GenerateLabel("C", "", boundary.SelectAttrValue("tooltip", "")))
+				}
+				if err := drawio.SaveDocument(diagram, doc); err != nil {
+					t.Fatal(err)
+				}
+			default:
 				edited = strings.Replace(edited, `"technology": "Go"`, `"technology": ""`, 1)
 				if scenario == "unknown hash" {
 					recordDiagramHash(t, dir, "")
 				}
 			}
 			out := runCLI(t, bin, dir, "sync")
-			if scenario == "unknown hash" && !strings.Contains(out, "Technology conflict") {
+			if (scenario == "unknown hash" || scenario == removeAttr || scenario == removeLine) && !strings.Contains(out, "Technology conflict") {
 				t.Errorf("missing conflict warning: %s", out)
 			}
 			for i := 0; i < 4; i++ {
