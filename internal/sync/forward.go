@@ -1197,11 +1197,8 @@ func resolveElementFields(ch ElementChange, page *drawio.Page, elem *model.Eleme
 	if obj == nil {
 		return
 	}
-	curTitle, curTech, curDesc := page.ReadElementFields(obj)
-	if curTooltip := obj.SelectAttrValue("tooltip", ""); curDesc == "" {
-		curDesc = curTooltip
-	}
-	title, technology, description = curTitle, curTech, curDesc
+	snap := snapshotOfElementCell(page, obj)
+	title, technology, description = snap.title, snap.technology, snap.description
 	switch ch.Field {
 	case fieldTitle:
 		title = elem.Title

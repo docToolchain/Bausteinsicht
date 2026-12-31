@@ -1653,3 +1653,60 @@ func TestSanitizeID_StripsDangerousCharacters(t *testing.T) {
 		}
 	}
 }
+
+// #874: recover the tooltip while taking a real title edit from the same cell.
+func TestRun_TruncatedDescription(t *testing.T) {
+	full := strings.Repeat("界", 130)
+	for _, tc := range []struct {
+		name, tooltip, want string
+	}{
+		{"label without tooltip", "", full},
+		{"truncated tooltip", strings.Repeat("界", 59) + "…", full},
+		{"sub-cell preview", strings.Repeat("界", 119) + "…", full},
+		{"short manual text", "界界…", "界界…"},
+		{"different prefix", strings.Repeat("文", 59) + "…", strings.Repeat("文", 59) + "…"},
+		{"full manual text", full + "…", full + "…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := simpleModel("app", "App", full, "Go")
+			state := stateWithElem("app", "App", full, "Go")
+			doc := docWithElem("app", "Renamed", "Go", full)
+			obj := requireFirstPage(t, doc).FindElement("app")
+			if obj == nil {
+				t.Fatal("missing app")
+			}
+			if tc.tooltip == "" {
+				obj.RemoveAttr("tooltip")
+			} else {
+				obj.CreateAttr("tooltip", tc.tooltip)
+			}
+
+			Run(m, doc, state, minimalTemplates(t), nil)
+			if got := m.Model["app"]; got.Title != "Renamed" || got.Description != tc.want || got.Technology != "Go" {
+				t.Errorf("after sync got (%q, %q, %q), want (Renamed, %q, Go)", got.Title, got.Description, got.Technology, tc.want)
+			}
+			if got := obj.SelectAttrValue("tooltip", ""); got != tc.want {
+				t.Errorf("tooltip = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDetectChanges_TruncatedDescriptionBeforeRealEdit(t *testing.T) {
+	full := strings.Repeat("a", 61)
+	doc := docWithElem("app", "App", "Go", full)
+	obj := requireFirstPage(t, doc).FindElement("app")
+	if obj == nil {
+		t.Fatal("missing app")
+	}
+	obj.RemoveAttr("tooltip")
+	page := doc.AddPage("p2", "Page 2")
+	const edited = "Actual edit"
+	if err := page.CreateElement(drawio.ElementData{ID: "app", Title: "App", Technology: "Go", Description: edited}, ""); err != nil {
+		t.Fatal(err)
+	}
+	cs := DetectChanges(simpleModel("app", "App", full, "Go"), doc, stateWithElem("app", "App", full, "Go"), nil)
+	if len(cs.Warnings) != 0 || len(cs.DrawioElementChanges) != 1 || cs.DrawioElementChanges[0].NewValue != edited {
+		t.Fatalf("preview masked an edit on another page: %+v", cs)
+	}
+}

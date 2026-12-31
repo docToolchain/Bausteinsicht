@@ -270,7 +270,7 @@ func onPage(snaps []pageSnapshot, page string) bool {
 // It reads from child text sub-cells first, falling back to HTML label parsing
 // for backward compatibility with older draw.io files.
 func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, cs *ChangeSet) map[string]drawioElemSnapshot {
-	byID, order := collectPageSnapshots(doc)
+	byID, order := collectPageSnapshots(doc, last)
 	result := make(map[string]drawioElemSnapshot, len(byID))
 	for _, id := range order {
 		result[id] = chooseElementSnapshot(id, byID[id], last, cs)
@@ -280,7 +280,7 @@ func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, c
 
 // collectPageSnapshots reads every element cell of every page: what each page
 // shows of every element, and the IDs in the order in which they were first seen.
-func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot, order []string) {
+func collectPageSnapshots(doc *drawio.Document, last map[string]ElementState) (byID map[string][]pageSnapshot, order []string) {
 	byID = make(map[string][]pageSnapshot)
 	for _, page := range doc.Pages() {
 		for _, obj := range page.FindAllElements() {
@@ -296,7 +296,13 @@ func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot,
 			if onPage(byID[id], page.Name()) {
 				continue
 			}
-			byID[id] = append(byID[id], pageSnapshot{page: page.Name(), snap: snapshotOfElementCell(page, obj)})
+			snap := snapshotOfElementCell(page, obj)
+			// A preview must not win over an edit on another page (#874).
+			// Keep the raw cell for forward reconciliation to repair the tooltip.
+			if full := last[id].Description; drawio.IsTruncatedDescription(snap.description, full) {
+				snap.description = full
+			}
+			byID[id] = append(byID[id], pageSnapshot{page: page.Name(), snap: snap})
 		}
 	}
 	return byID, order
@@ -842,19 +848,10 @@ func reconcileElementFieldsAcrossViews(
 		return
 	}
 
-	title, technology, labelDesc := page.ReadElementFields(obj)
-	if technology == "" {
-		technology = obj.SelectAttrValue(fieldTechnology, "")
-	}
-	tooltipDesc := obj.SelectAttrValue("tooltip", "")
-	description := tooltipDesc
-	if description == "" {
-		description = labelDesc
-	}
-
-	emitStaleFieldChange(cs, emitted, id, fieldTitle, lastElem.Title, me.Title, title)
-	emitStaleFieldChange(cs, emitted, id, fieldDescription, lastElem.Description, me.Description, description)
-	emitStaleFieldChange(cs, emitted, id, fieldTechnology, lastElem.Technology, me.Technology, technology)
+	snap := snapshotOfElementCell(page, obj)
+	emitStaleFieldChange(cs, emitted, id, fieldTitle, lastElem.Title, me.Title, snap.title)
+	emitStaleFieldChange(cs, emitted, id, fieldDescription, lastElem.Description, me.Description, snap.description)
+	emitStaleFieldChange(cs, emitted, id, fieldTechnology, lastElem.Technology, me.Technology, snap.technology)
 }
 
 // emitStaleFieldChange appends a Modified ElementChange for field if the

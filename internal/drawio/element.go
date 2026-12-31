@@ -8,7 +8,8 @@ import (
 )
 
 const (
-	styleHTML = "html=1"
+	styleHTML         = "html=1"
+	maxSubCellDescLen = 120
 )
 
 // ElementData holds the data needed to create or update an element.
@@ -138,9 +139,16 @@ func createSubCells(root *etree.Element, parentCellID string, data ElementData, 
 	// The display value is truncated to avoid visual overflow; the full text
 	// is preserved in the element's tooltip attribute.
 	if sc.Desc != nil && data.Description != "" {
-		createTextSubCell(root, parentCellID+"-desc", parentCellID, EscapeCellText(truncateText(data.Description, 120)),
+		createTextSubCell(root, parentCellID+"-desc", parentCellID, EscapeCellText(truncateText(data.Description, maxSubCellDescLen)),
 			sc.Desc, data.Width, data.Height)
 	}
+}
+
+// IsTruncatedDescription reports whether shown is exactly the shortened
+// text rendered for full in an HTML label or a description sub-cell.
+func IsTruncatedDescription(shown, full string) bool {
+	return strings.HasSuffix(shown, "…") && shown != full &&
+		(shown == truncateText(full, maxLabelDescLen) || shown == truncateText(full, maxSubCellDescLen))
 }
 
 // truncateText shortens s to maxLen runes, appending "…" if truncated.
@@ -314,7 +322,7 @@ func updateSubCells(root *etree.Element, parentCellID string, cells map[string]*
 	// Update or add/remove description cell.
 	if dc, ok := cells["desc"]; ok {
 		if data.Description != "" {
-			setAttr(dc, "value", EscapeCellText(truncateText(data.Description, 120)))
+			setAttr(dc, "value", EscapeCellText(truncateText(data.Description, maxSubCellDescLen)))
 			ensureSubCellStyle(dc)
 		} else {
 			root.RemoveChild(dc)

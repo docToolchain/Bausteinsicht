@@ -1582,3 +1582,28 @@ func TestApplyForward_ChildElementAdded_NoStackingOnMultipleSyncs(t *testing.T) 
 		t.Errorf("shop.b and shop.c share position %+v — childCount not seeded from existing children", coords["shop.b"])
 	}
 }
+
+// A field update must preserve the cell's full values, including concurrent
+// edits which have not reached the model yet (#874).
+func TestResolveElementFields_Boundary(t *testing.T) {
+	full := strings.Repeat("界", 70)
+	doc := docWithElem("app", "Edited", "", full)
+	page := requireFirstPage(t, doc)
+	obj := page.FindElement("app")
+	if obj == nil {
+		t.Fatal("missing app")
+	}
+	obj.CreateAttr("technology", "Go")
+	elem := &model.Element{Title: "New", Technology: "Rust", Description: "New description"}
+
+	title, tech, desc := resolveElementFields(ElementChange{ID: "app", Field: fieldTitle}, page, elem)
+	if title != elem.Title || tech != "Go" || desc != full {
+		t.Errorf("title update got (%q, %q, %q)", title, tech, desc)
+	}
+
+	obj.CreateAttr("label", drawio.GenerateLabel("Edited", "Java", full))
+	title, tech, desc = resolveElementFields(ElementChange{ID: "app", Field: fieldDescription}, page, elem)
+	if title != "Edited" || tech != "Java" || desc != elem.Description {
+		t.Errorf("description update got (%q, %q, %q)", title, tech, desc)
+	}
+}

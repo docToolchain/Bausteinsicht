@@ -254,6 +254,14 @@ If a user clears the label in draw.io, the update is ignored and a warning is em
 
 When a view defines a `scope` element, the scope element is rendered as a boundary/swimlane on the view page.
 
+A boundary uses an HTML label, which shortens descriptions longer than 60 characters to 59 characters followed by `…`.
+When updating one field, sync preserves edits to the other fields on that page.
+It reads the full description from the `tooltip` when present and falls back to the `technology` attribute when the cell has no technology text.
+
+Before choosing the edited page, sync ignores a description that exactly matches the shortened HTML label or 120-character sub-cell preview of the last synced description (#874).
+Other edits, including text ending in `…`, still count.
+If the model retains the full text, forward sync can restore a shortened tooltip.
+
 ==== Boundary Creation
 
 1. Look up the scope element's kind in the model (e.g., `system`)
