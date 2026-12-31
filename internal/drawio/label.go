@@ -3,6 +3,7 @@ package drawio
 import (
 	"html"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/beevik/etree"
 )
@@ -25,6 +26,12 @@ const (
 // (typically 120×60 px) that has no sub-cell clipping, so descriptions must
 // be kept short. The full text is always preserved in the tooltip attribute.
 const maxLabelDescLen = 60
+
+// LooksLikeLabelPreview checks only the shape of a legacy preview. The
+// original text may already have been lost on a previous sync (#874).
+func LooksLikeLabelPreview(s string) bool {
+	return strings.HasSuffix(s, "…") && utf8.RuneCountInString(s) == maxLabelDescLen
+}
 
 // GenerateLabel creates an HTML label for draw.io elements.
 // Format: <b>Title</b><br><font color="..."><i>[Technology]</i></font><br><font color="..." style="font-size:11px">Description</font>
@@ -80,13 +87,13 @@ func ParseLabel(html string) (title, technology, description string) {
 		seg := segments[0]
 		if seg.color == descColor || seg.color == "#999999" {
 			// Description only (no technology)
-			return cleanTitle, "", unescapeHTML(stripTags(seg.text))
+			return cleanTitle, "", stripTags(seg.text)
 		}
 		// Technology (with or without brackets)
-		return cleanTitle, unescapeHTML(trimBrackets(stripTags(seg.text))), ""
+		return cleanTitle, trimBrackets(stripTags(seg.text)), ""
 	case 2:
-		tech := unescapeHTML(trimBrackets(stripTags(segments[0].text)))
-		desc := unescapeHTML(stripTags(segments[1].text))
+		tech := trimBrackets(stripTags(segments[0].text))
+		desc := stripTags(segments[1].text)
 		return cleanTitle, tech, desc
 	default:
 		return cleanTitle, "", ""
@@ -161,7 +168,7 @@ func unescapeHTML(s string) string {
 	return s
 }
 
-// stripTags removes all HTML tags from a string.
+// stripTags removes HTML tags and decodes one layer of HTML entities.
 // Handles '>' inside quoted attribute values correctly (SEC-008).
 func stripTags(s string) string {
 	var b strings.Builder

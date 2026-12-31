@@ -1710,3 +1710,36 @@ func TestDetectChanges_TruncatedDescriptionBeforeRealEdit(t *testing.T) {
 		t.Fatalf("preview masked an edit on another page: %+v", cs)
 	}
 }
+
+// The boundary's data attribute and its HTML label mirror one technology.
+// An edit on either side must still participate in normal model conflicts.
+func TestBoundaryTechnologyEdits(t *testing.T) {
+	for _, tc := range []struct {
+		label, attr, model, want string
+		conflict                 bool
+	}{
+		{"Go", "Rust", "Go", "Rust", false},
+		{"Rust", "Go", "Go", "Rust", false},
+		{"Go", "Rust", "Java", "Java", true},
+		{"Rust", "Java", "Go", "Rust", false},
+	} {
+		doc := docWithElem("app", "App", tc.label, "")
+		obj := requireFirstPage(t, doc).FindElement("app")
+		if obj == nil {
+			t.Fatal("missing app")
+		}
+		obj.CreateAttr("bausteinsicht_kind", "container_boundary")
+		obj.CreateAttr("technology", tc.attr)
+		m := simpleModel("app", "Renamed", "", tc.model)
+		result := Run(m, doc, stateWithElem("app", "App", "", "Go"), minimalTemplates(t), nil)
+		if got := m.Model["app"]; got.Title != "Renamed" || got.Technology != tc.want || obj.SelectAttrValue("technology", "") != tc.want {
+			t.Errorf("%+v: model and boundary did not converge on %q", tc, tc.want)
+		}
+		if tc.attr != "Go" && tc.label != "Go" && !strings.Contains(strings.Join(result.Warnings, " "), tc.attr) {
+			t.Errorf("missing warning for conflicting boundary edits: %v", result.Warnings)
+		}
+		if (len(result.Conflicts) > 0) != tc.conflict {
+			t.Errorf("%+v: conflicts = %+v", tc, result.Conflicts)
+		}
+	}
+}

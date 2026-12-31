@@ -247,8 +247,9 @@ func DetectChanges(m *model.BausteinsichtModel, doc *drawio.Document, lastState 
 
 // pageSnapshot is the data of an element as one draw.io page shows it.
 type pageSnapshot struct {
-	page string
-	snap drawioElemSnapshot
+	page        string
+	snap        drawioElemSnapshot
+	missingTech bool
 }
 
 // onPage reports whether snaps already has the element of the page named page.
@@ -273,6 +274,7 @@ func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, c
 	byID, order := collectPageSnapshots(doc, last)
 	result := make(map[string]drawioElemSnapshot, len(byID))
 	for _, id := range order {
+		preserveBoundaryTechnology(byID[id], last[id])
 		result[id] = chooseElementSnapshot(id, byID[id], last, cs)
 	}
 	return result
@@ -296,13 +298,18 @@ func collectPageSnapshots(doc *drawio.Document, last map[string]ElementState) (b
 			if onPage(byID[id], page.Name()) {
 				continue
 			}
-			snap := snapshotOfElementCell(page, obj)
+			previous := last[id]
+			snap := snapshotOfElementCell(page, obj, previous.Technology)
 			// A preview must not win over an edit on another page (#874).
 			// Keep the raw cell for forward reconciliation to repair the tooltip.
-			if full := last[id].Description; drawio.IsTruncatedDescription(snap.description, full) {
+			if full := previous.Description; drawio.IsTruncatedDescription(snap.description, full) {
 				snap.description = full
 			}
-			byID[id] = append(byID[id], pageSnapshot{page: page.Name(), snap: snap})
+			byID[id] = append(byID[id], pageSnapshot{
+				page: page.Name(), snap: snap,
+				missingTech: previous.Technology != "" && snap.technology == "" &&
+					obj.SelectAttr(fieldTechnology) == nil && obj.SelectAttrValue("label", "") == "",
+			})
 		}
 	}
 	return byID, order
@@ -310,13 +317,15 @@ func collectPageSnapshots(doc *drawio.Document, last map[string]ElementState) (b
 
 // snapshotOfElementCell reads the title, technology, description and kind that a
 // cell shows.
-func snapshotOfElementCell(page *drawio.Page, obj *etree.Element) drawioElemSnapshot {
+func snapshotOfElementCell(page *drawio.Page, obj *etree.Element, previousTech string) drawioElemSnapshot {
 	// ReadElementFields checks for child text sub-cells first,
 	// then falls back to ParseLabel for backward compat.
 	title, technology, labelDesc := page.ReadElementFields(obj)
-	// Fall back to XML attribute if label doesn't contain technology (#186).
-	if technology == "" {
-		technology = obj.SelectAttrValue(fieldTechnology, "")
+	kind := obj.SelectAttrValue("bausteinsicht_kind", "")
+	// A boundary also exposes technology in the data panel. An unchanged
+	// label must not hide an edit there (#874). Keep label edits intact.
+	if technology == "" || (strings.HasSuffix(kind, "_boundary") && technology == previousTech) {
+		technology = obj.SelectAttrValue(fieldTechnology, technology)
 	}
 	description := obj.SelectAttrValue("tooltip", "")
 	if description == "" {
@@ -326,7 +335,28 @@ func snapshotOfElementCell(page *drawio.Page, obj *etree.Element) drawioElemSnap
 		title:       title,
 		technology:  technology,
 		description: description,
-		kind:        obj.SelectAttrValue("bausteinsicht_kind", ""),
+		kind:        kind,
+	}
+}
+
+// Old sync could save a boundary preview and leave an ordinary view
+// without technology (#874). Only discount the missing value when the
+// boundary corroborates the saved fields. Reconciliation repairs the cell.
+func preserveBoundaryTechnology(snaps []pageSnapshot, last ElementState) {
+	if last.Technology == "" || !drawio.LooksLikeLabelPreview(last.Description) {
+		return
+	}
+	for _, ps := range snaps {
+		s := ps.snap
+		if s.kind != last.Kind+"_boundary" || s.technology != last.Technology || s.description != last.Description {
+			continue
+		}
+		for i, other := range snaps {
+			if other.missingTech && other.snap.kind == last.Kind && other.snap.description == last.Description {
+				snaps[i].snap.technology = last.Technology
+			}
+		}
+		return
 	}
 }
 
@@ -848,7 +878,15 @@ func reconcileElementFieldsAcrossViews(
 		return
 	}
 
-	snap := snapshotOfElementCell(page, obj)
+	snap := snapshotOfElementCell(page, obj, lastElem.Technology)
+	if snap.kind == lastElem.Kind+"_boundary" && snap.technology != lastElem.Technology {
+		attr := obj.SelectAttrValue(fieldTechnology, lastElem.Technology)
+		if attr != lastElem.Technology && attr != snap.technology {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Conflicting technology edits on boundary %q on page %q: using label %q, ignoring attribute %q",
+				id, page.Name(), snap.technology, attr))
+		}
+	}
 	emitStaleFieldChange(cs, emitted, id, fieldTitle, lastElem.Title, me.Title, snap.title)
 	emitStaleFieldChange(cs, emitted, id, fieldDescription, lastElem.Description, me.Description, snap.description)
 	emitStaleFieldChange(cs, emitted, id, fieldTechnology, lastElem.Technology, me.Technology, snap.technology)

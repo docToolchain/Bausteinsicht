@@ -1197,7 +1197,7 @@ func resolveElementFields(ch ElementChange, page *drawio.Page, elem *model.Eleme
 	if obj == nil {
 		return
 	}
-	snap := snapshotOfElementCell(page, obj)
+	snap := snapshotOfElementCell(page, obj, elem.Technology)
 	title, technology, description = snap.title, snap.technology, snap.description
 	switch ch.Field {
 	case fieldTitle:

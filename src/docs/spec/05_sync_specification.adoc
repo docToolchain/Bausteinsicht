@@ -244,6 +244,8 @@ Older draw.io files may use a single HTML `label` attribute instead of sub-cells
 ----
 
 Legacy color codes (`#666666` for technology, `#999999` for description) are also recognized for backward compatibility.
+After XML parsing, sync removes the HTML tags and decodes the label text once.
+This preserves literal entity names in technology and description text, including when a missing tooltip requires comparing the label with the last synced description.
 
 ===== Empty Title Rejection
 
@@ -257,10 +259,18 @@ When a view defines a `scope` element, the scope element is rendered as a bounda
 A boundary uses an HTML label, which shortens descriptions longer than 60 characters to 59 characters followed by `…`.
 When updating one field, sync preserves edits to the other fields on that page.
 It reads the full description from the `tooltip` when present and falls back to the `technology` attribute when the cell has no technology text.
+If a boundary label still shows the last synced technology, an edit to the `technology` attribute counts as a diagram edit.
+An edited label still takes precedence over an unchanged attribute.
+If both copies were edited differently, sync uses the label and warns about the ignored attribute value.
+A concurrent model title edit is preserved, and the usual model-wins conflict rule applies if the model also changed the technology.
 
 Before choosing the edited page, sync ignores a description that exactly matches the shortened HTML label or 120-character sub-cell preview of the last synced description (#874).
 Other edits, including text ending in `…`, still count.
 If the model retains the full text, forward sync can restore a shortened tooltip.
+
+Older versions could save the 60-character preview in the model and drop the technology from an ordinary view.
+When the boundary still confirms the saved technology and both views match that saved preview, sync restores the missing technology on the ordinary view.
+The original description cannot be inferred from the preview.
 
 ==== Boundary Creation
 
