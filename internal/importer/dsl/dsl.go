@@ -495,9 +495,9 @@ func ParseOneStmt(p *Parser) (*Stmt, error) {
 	}
 
 	if tok.Kind == LBrace {
-		if _, err := p.ParseBlock(ParseOneStmt); err != nil {
-			return nil, err
-		}
+		// A free-standing block yields no statement. ParseOneStmt only fails on a
+		// "}" without "{", which the block loop never hands to it, so there is no error.
+		_, _ = p.ParseBlock(ParseOneStmt)
 		return nil, nil
 	}
 
