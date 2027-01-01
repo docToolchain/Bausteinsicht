@@ -70,6 +70,8 @@ GPU errors in stderr (`"Exiting GPU process due to errors during initialization"
 
 ### Makefile
 All build, test, and analysis commands are available via `make`:
+- `make all` — fmt + vet + build + test, the everyday loop (default target); `make help` lists the common targets
+- `make fmt` — gofmt all Go sources in place
 - `make build` — build the CLI binary
 - `make test` / `make test-race` — run tests (with race detector)
 - `make check` — run all analysis tools + race-detected tests
