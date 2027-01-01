@@ -675,8 +675,5 @@ func (is *importState) buildResultModel(rels []model.Relationship) *model.Bauste
 	if m.Relationships == nil {
 		m.Relationships = []model.Relationship{}
 	}
-	if m.Views == nil {
-		m.Views = make(map[string]model.View)
-	}
 	return m
 }

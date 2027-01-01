@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 	"github.com/spf13/cobra"
@@ -107,48 +109,35 @@ func collectStatus(flatElements map[string]*model.Element, filter string) status
 }
 
 func outputStatusJSON(cmd *cobra.Command, result statusResult) error {
-	data, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
+	data, _ := json.MarshalIndent(result, "", "  ") // strings and numbers: cannot fail
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), string(data))
 	return err
 }
 
+// outputStatusText writes the text report in one go, so that a failing output is reported once.
 func outputStatusText(cmd *cobra.Command, result statusResult) error {
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Element Lifecycle Status\n"); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "==================================================\n\n"); err != nil {
-		return err
-	}
+	var b strings.Builder
+	b.WriteString("Element Lifecycle Status\n")
+	b.WriteString("==================================================\n\n")
 
-	// Print summary
 	for _, status := range append(model.ValidStatuses, "unset") {
-		count := result.Summary[status]
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s (%d):\n", status, count); err != nil {
-			return err
-		}
-
-		// Print elements for this status
+		fmt.Fprintf(&b, "%s (%d):\n", status, result.Summary[status])
 		for _, elem := range result.Elements {
 			if elem.Status == status {
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %-20s [%-12s] %q\n", elem.ID, elem.Kind, elem.Title); err != nil {
-					return err
-				}
+				fmt.Fprintf(&b, "  %-20s [%-12s] %q\n", elem.ID, elem.Kind, elem.Title)
 			}
 		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "\n"); err != nil {
-			return err
-		}
+		b.WriteString("\n")
 	}
+	writeUnknownStatuses(&b, result)
 
-	return outputUnknownStatuses(cmd, result)
+	_, err := io.WriteString(cmd.OutOrStdout(), b.String())
+	return err
 }
 
-// outputUnknownStatuses lists the elements whose status is not a lifecycle status
+// writeUnknownStatuses lists the elements whose status is not a lifecycle status
 // in a section of their own, so that the sections add up to all elements (#710).
-func outputUnknownStatuses(cmd *cobra.Command, result statusResult) error {
+func writeUnknownStatuses(b *strings.Builder, result statusResult) {
 	known := map[string]bool{"unset": true}
 	for _, status := range model.ValidStatuses {
 		known[status] = true
@@ -160,16 +149,11 @@ func outputUnknownStatuses(cmd *cobra.Command, result statusResult) error {
 		}
 	}
 	if len(unknown) == 0 {
-		return nil
+		return
 	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "unknown status (%d):\n", len(unknown)); err != nil {
-		return err
-	}
+	fmt.Fprintf(b, "unknown status (%d):\n", len(unknown))
 	for _, elem := range unknown {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %-20s [%-12s] %q (status %q)\n", elem.ID, elem.Kind, elem.Title, elem.Status); err != nil {
-			return err
-		}
+		fmt.Fprintf(b, "  %-20s [%-12s] %q (status %q)\n", elem.ID, elem.Kind, elem.Title, elem.Status)
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "\n")
-	return err
+	b.WriteString("\n")
 }

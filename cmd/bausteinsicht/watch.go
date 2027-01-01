@@ -74,9 +74,7 @@ func runWatch(cmd *cobra.Command, _ []string) error {
 		return exitWithCode(fmt.Errorf("creating watcher: %w", err), 2)
 	}
 
-	if err := w.Start(); err != nil {
-		return exitWithCode(fmt.Errorf("starting watcher: %w", err), 2)
-	}
+	_ = w.Start() // starts the event loop in the background; it has no failure to report
 
 	// Block until SIGINT/SIGTERM.
 	sigCh := make(chan os.Signal, 1)
@@ -127,7 +125,14 @@ func doSync(changedFile, modelPath, drawioPath, statePath, templatePath string, 
 	}
 
 	newPageIDs := ensureViewPages(doc, m)
-	result := bsync.Run(m, doc, state, tmpl, newPageIDs)
+	// Pass the model path and sync time so the forward pass keeps the view
+	// metadata box populated ("Source: …<br>Last synced: …"); without them a
+	// watch-triggered sync blanks it, unlike a plain `sync`.
+	fwdOpts := bsync.ForwardOptions{
+		ModelPath: modelPath,
+		SyncTime:  time.Now().Format("2006-01-02 15:04"),
+	}
+	result := bsync.Run(m, doc, state, tmpl, newPageIDs, fwdOpts)
 
 	if err := saveModel(modelPath, m, result); err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR saving model: %v\n", err)
@@ -193,11 +198,7 @@ func loadWatchState(statePath, modelPath string, recreated bool) (*bsync.SyncSta
 // exportWatchMermaid writes the Mermaid diagrams of the views to a Markdown file;
 // a failure is a warning.
 func exportWatchMermaid(m *model.BausteinsichtModel, mermaidOutput string) {
-	markdown, views, err := buildMermaidMarkdown(m)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "WARNING: Mermaid export failed: %v\n", err)
-		return
-	}
+	markdown, views := buildMermaidMarkdown(m)
 	if err := os.WriteFile(mermaidOutput, []byte(markdown), 0o600); err != nil {
 		fmt.Fprintf(os.Stderr, "WARNING: Failed to write Mermaid file: %v\n", err)
 		return

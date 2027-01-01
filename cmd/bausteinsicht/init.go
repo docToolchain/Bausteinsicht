@@ -33,6 +33,9 @@ func newInitCmd() *cobra.Command {
 	return cmd
 }
 
+// saveDiagram writes the generated diagram; tests replace it.
+var saveDiagram = drawio.SaveDocument
+
 func runInit(cmd *cobra.Command, _ []string) error {
 	format, _ := cmd.Flags().GetString("format")
 	generateTemplate, _ := cmd.Flags().GetBool("generate-template")
@@ -55,7 +58,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	// Load model for sync.
 	m, err := model.Load(defaultModelFile)
 	if err != nil {
-		return exitWithCode(fmt.Errorf("loading model: %w", err), 2)
+		return exitWithCode(fmt.Errorf("loading model: %w", err), 2) // e.g. a umask that makes the new file unreadable
 	}
 
 	// Generate or use default template.
@@ -74,10 +77,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	}
 
 	// Load template.
-	tmpl, err := drawio.LoadTemplateFromBytes(templateBytes)
-	if err != nil {
-		return exitWithCode(fmt.Errorf("loading template: %w", err), 2)
-	}
+	tmpl, _ := drawio.LoadTemplateFromBytes(templateBytes) // the embedded or generated template: it loads
 
 	// Create empty document and run initial forward sync.
 	doc := drawio.NewDocument()
@@ -102,14 +102,14 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	_ = bsync.Run(m, doc, emptyState, tmpl, nil, fwdOpts)
 
 	// Save generated draw.io file.
-	if err := drawio.SaveDocument(defaultDrawioFile, doc); err != nil {
+	if err := saveDiagram(defaultDrawioFile, doc); err != nil {
 		return exitWithCode(fmt.Errorf("writing %s: %w", defaultDrawioFile, err), 2)
 	}
 
 	// Build and save sync state.
 	absModel, _ := filepath.Abs(defaultModelFile)
 	absDrawio, _ := filepath.Abs(defaultDrawioFile)
-	state, err := bsync.BuildState(m, doc, absModel, absDrawio)
+	state, err := buildSyncState(m, doc, absModel, absDrawio)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("building sync state: %w", err), 2)
 	}

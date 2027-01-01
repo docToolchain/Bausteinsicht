@@ -86,10 +86,7 @@ func LoadModels(cfg *Config, basePath string) ([]LoadedModel, error) {
 
 // SaveConfig writes a workspace configuration to a file.
 func SaveConfig(cfg *Config, path string) error {
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling config: %w", err)
-	}
+	data, _ := json.MarshalIndent(cfg, "", "  ") // cannot fail: a configuration holds only strings, numbers, lists and maps with string keys
 
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		return fmt.Errorf("writing config: %w", err)

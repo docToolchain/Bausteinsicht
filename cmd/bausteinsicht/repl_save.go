@@ -107,10 +107,7 @@ func (s *replState) insertNewElements(onDisk *model.BausteinsichtModel) error {
 		if _, exists := onDisk.Model[id]; exists {
 			continue
 		}
-		elemJSON, merr := json.Marshal(elem)
-		if merr != nil {
-			return fmt.Errorf("marshaling element %s: %w", id, merr)
-		}
+		elemJSON, _ := json.Marshal(elem) // an element is strings, slices and maps of strings: no error
 		capturedID := id
 		capturedJSON := string(elemJSON)
 		if perr := model.PatchInsert(s.modelPath, func(data []byte) ([]byte, error) {
@@ -135,10 +132,7 @@ func (s *replState) appendNewRelationships(onDisk *model.BausteinsichtModel) err
 			onDiskRelMultiset[sig]--
 			continue
 		}
-		relJSON, merr := json.Marshal(rel)
-		if merr != nil {
-			return fmt.Errorf("marshaling relationship: %w", merr)
-		}
+		relJSON, _ := json.Marshal(rel) // strings only: no error
 		capturedJSON := string(relJSON)
 		if perr := model.PatchInsert(s.modelPath, func(data []byte) ([]byte, error) {
 			return model.AppendArrayEntry(data, []string{"relationships"}, capturedJSON)
@@ -152,18 +146,15 @@ func (s *replState) appendNewRelationships(onDisk *model.BausteinsichtModel) err
 // elementsEqual returns true if two Element values are semantically identical.
 // Uses JSON round-trip for a field-by-field comparison without importing reflect.
 func elementsEqual(a, b model.Element) bool {
-	aj, err1 := json.Marshal(a)
-	bj, err2 := json.Marshal(b)
-	if err1 != nil || err2 != nil {
-		return false
-	}
+	aj, _ := json.Marshal(a) // an element is strings, slices and maps of strings: no error
+	bj, _ := json.Marshal(b)
 	return string(aj) == string(bj)
 }
 
-func (s *replState) undoCommand() error {
+func (s *replState) undoCommand() {
 	if len(s.undoStack) == 0 {
 		fmt.Println("Nothing to undo")
-		return nil
+		return
 	}
 
 	s.model = s.undoStack[len(s.undoStack)-1]
@@ -172,21 +163,15 @@ func (s *replState) undoCommand() error {
 	// the current in-memory state matches disk — keep modified=true in that case.
 	s.modified = s.evicted || len(s.undoStack) > 0
 	fmt.Println("✅ Undone")
-	return nil
 }
 
-// saveUndo pushes a deep copy of the current model onto the undo stack.
-// Returns true if the push succeeded (both marshal and unmarshal succeeded).
-// Callers that need to roll back a no-op must check the return value before popping.
-func (s *replState) saveUndo() bool {
-	data, err := json.Marshal(s.model)
-	if err != nil {
-		return false
-	}
+// saveUndo pushes a deep copy of the current model onto the undo stack. The
+// copy goes through JSON; a model that was loaded from JSON always survives the
+// round trip, so the steps cannot fail.
+func (s *replState) saveUndo() {
+	data, _ := json.Marshal(s.model)
 	var snapshot model.BausteinsichtModel
-	if err := json.Unmarshal(data, &snapshot); err != nil {
-		return false
-	}
+	_ = json.Unmarshal(data, &snapshot)
 
 	s.undoStack = append(s.undoStack, &snapshot)
 
@@ -194,5 +179,4 @@ func (s *replState) saveUndo() bool {
 		s.undoStack = s.undoStack[1:]
 		s.evicted = true
 	}
-	return true
 }

@@ -9,14 +9,13 @@ import (
 	"strings"
 )
 
-func jsonString(s string) (string, error) {
+func jsonString(s string) string {
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(s); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(b.String(), "\n"), nil
+	// Cannot fail: a string is always encodable.
+	_ = enc.Encode(s)
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // PatchUpdateChanges writes the field changes of UpdateElement to the raw model
@@ -38,11 +37,7 @@ func PatchUpdateChanges(data []byte, changes []Change) ([]byte, error) {
 			}
 			continue
 		}
-		value, err := jsonString(c.To)
-		if err != nil {
-			return nil, err
-		}
-		if data, err = UpsertObjectField(data, object, key, value); err != nil {
+		if data, err = UpsertObjectField(data, object, key, jsonString(c.To)); err != nil {
 			return nil, err
 		}
 	}
@@ -58,11 +53,7 @@ func PatchRenameChanges(data []byte, changes []Change) ([]byte, error) {
 	}
 	var err error
 	for _, c := range changes[1:] { // references first: their paths do not move
-		value, jerr := jsonString(c.To)
-		if jerr != nil {
-			return nil, jerr
-		}
-		if data, err = ReplaceValueAt(data, SplitChangePath(c.Path), value); err != nil {
+		if data, err = ReplaceValueAt(data, SplitChangePath(c.Path), jsonString(c.To)); err != nil {
 			return nil, err
 		}
 	}

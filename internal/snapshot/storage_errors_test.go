@@ -3,6 +3,7 @@ package snapshot
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -163,4 +164,53 @@ func TestManager_ListFiles(t *testing.T) {
 	if _, err := NewManager(other).ListFiles(); err == nil && runtime.GOOS != "windows" {
 		t.Error("a file instead of the directory must be an error")
 	}
+}
+
+func TestManager_DeleteWithAnIndexThatCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(dir)
+	snapDir := filepath.Join(dir, snapshotDir)
+	mustWrite(t, filepath.Join(snapDir, "x.json"), "{}")
+	// A directory in the place of the index: it exists, but reading it fails.
+	if err := os.Mkdir(filepath.Join(snapDir, indexFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "Delete with an index that is a directory", m.Delete("x"), "updating index")
+}
+
+// The index is read before it is written. A time that json.Unmarshal accepts and
+// json.Marshal refuses (the offset +24:00) must make the write fail, not replace
+// the index with an empty file.
+func TestManager_IndexWithATimeThatCannotBeWrittenStaysAsItWas(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(dir)
+	first := NewSnapshot("first", &model.BausteinsichtModel{})
+	if err := m.Save(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Save(NewSnapshot("second", &model.BausteinsichtModel{})); err != nil {
+		t.Fatal(err)
+	}
+	indexPath := filepath.Join(dir, snapshotDir, indexFile)
+	data, err := os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := regexp.MustCompile(`"timestamp":\s*"[^"]*"`).ReplaceAllString(string(data), `"timestamp": "2026-01-01T00:00:00+24:00"`)
+	if broken == string(data) {
+		t.Fatal("the index has no timestamp to change")
+	}
+	mustWrite(t, indexPath, broken)
+
+	wantError(t, "Save with an index it cannot write again", m.Save(NewSnapshot("third", &model.BausteinsichtModel{})), "updating index")
+	wantError(t, "Delete with an index it cannot write again", m.Delete(first.ID), "updating index")
+	if got, err := os.ReadFile(indexPath); err != nil || string(got) != broken {
+		t.Errorf("the index stays as it was: %v", err)
+	}
+}
+
+func TestManager_SaveOfASnapshotWithATimeThatCannotBeWritten(t *testing.T) {
+	snap := NewSnapshot("far away", &model.BausteinsichtModel{})
+	snap.Timestamp = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC) // json.Marshal accepts the years 0..9999
+	wantError(t, "Save", NewManager(t.TempDir()).Save(snap), "marshaling snapshot")
 }

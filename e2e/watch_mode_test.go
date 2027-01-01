@@ -9,12 +9,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/docToolchain/Bausteinsicht/internal/drawio"
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 )
 
@@ -112,6 +114,7 @@ func TestWatchMode(t *testing.T) {
 		drawioBytes, err := os.ReadFile(drawioPath)
 		if err == nil && strings.Contains(string(drawioBytes), "Watch Test Customer") {
 			t.Logf("watch mode synced title change within %v", timeout)
+			assertWatchKeepsMetadata(t, drawioPath)
 			return
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -120,7 +123,63 @@ func TestWatchMode(t *testing.T) {
 	// Check if draw.io was updated at all (may have taken longer or used different title storage).
 	drawioBytes, _ := os.ReadFile(drawioPath)
 	if strings.Contains(string(drawioBytes), "Watch Test Customer") {
+		assertWatchKeepsMetadata(t, drawioPath)
 		return
 	}
 	t.Errorf("watch mode: draw.io did not reflect model change within %v", timeout)
+}
+
+// syncedTimePattern matches a populated "Last synced: YYYY-MM-DD HH:MM" value,
+// the timestamp format sync/watch write (cmd/bausteinsicht: "2006-01-02 15:04").
+var syncedTimePattern = regexp.MustCompile(`Last synced: \d{4}-\d{2}-\d{2} \d{2}:\d{2}`)
+
+// assertWatchKeepsMetadata guards that a watch-triggered sync keeps the view
+// metadata box populated with the model source AND a fresh timestamp instead of
+// blanking it to "Source: <br>Last synced: " — the watch path must pass both
+// the model path and the sync time into the forward renderer, as `sync` does.
+func assertWatchKeepsMetadata(t *testing.T, drawioPath string) {
+	t.Helper()
+	drawioBytes, err := os.ReadFile(drawioPath)
+	if err != nil {
+		t.Fatalf("read draw.io: %v", err)
+	}
+	if !strings.Contains(string(drawioBytes), "Source: architecture.jsonc") {
+		t.Errorf("watch blanked the metadata box: expected \"Source: architecture.jsonc\" in draw.io, got none")
+	}
+
+	// The model change (customer.title) alters the "context" view, so its sync
+	// time must be refreshed to a populated value. Scope the check to that box:
+	// a whole-document timestamp match would also be satisfied by the unchanged
+	// "components" page (customer is not in it), which keeps its init timestamp
+	// even if the context box is blanked — the regression that occurs when the
+	// watch path keeps ModelPath but drops SyncTime (refreshSyncTime then writes
+	// an empty "Last synced: ").
+	doc, err := drawio.LoadDocument(drawioPath)
+	if err != nil {
+		t.Fatalf("load draw.io document: %v", err)
+	}
+	const metaBoxID = "metadata-context" // metadataPrefix + "context" view ID
+	label, found := "", false
+	for _, page := range doc.Pages() {
+		root := page.Root()
+		if root == nil {
+			continue
+		}
+		for _, obj := range root.SelectElements("object") {
+			if obj.SelectAttrValue("id", "") == metaBoxID {
+				label, found = obj.SelectAttrValue("label", ""), true
+				break
+			}
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("draw.io has no context metadata box (object id %q)", metaBoxID)
+	}
+	if !syncedTimePattern.MatchString(label) {
+		t.Errorf("watch left the context metadata box without a fresh timestamp: want a populated %q, got label %q",
+			"Last synced: YYYY-MM-DD HH:MM", label)
+	}
 }

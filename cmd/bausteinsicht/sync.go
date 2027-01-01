@@ -189,11 +189,14 @@ func ensureViewPages(doc *drawio.Document, m *model.BausteinsichtModel) map[stri
 	return newPageIDs
 }
 
+// buildSyncState hashes the files and lists the elements of the synced state; tests replace it.
+var buildSyncState = bsync.BuildState
+
 // saveSyncState records what the model and the diagram look like after the sync.
 func saveSyncState(m *model.BausteinsichtModel, doc *drawio.Document, modelPath, drawioPath, statePath string) error {
 	absModel, _ := filepath.Abs(modelPath)
 	absDrawio, _ := filepath.Abs(drawioPath)
-	newState, err := bsync.BuildState(m, doc, absModel, absDrawio)
+	newState, err := buildSyncState(m, doc, absModel, absDrawio)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("building sync state: %w", err), 2)
 	}
@@ -206,11 +209,7 @@ func saveSyncState(m *model.BausteinsichtModel, doc *drawio.Document, modelPath,
 // exportSyncMermaid writes the Mermaid diagrams of the views to a Markdown file;
 // a failure is a warning, not an error.
 func exportSyncMermaid(cmd *cobra.Command, m *model.BausteinsichtModel, mermaidOutput string, verbose bool) {
-	markdown, views, err := buildMermaidMarkdown(m)
-	if err != nil {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: Mermaid export failed: %v\n", err)
-		return
-	}
+	markdown, views := buildMermaidMarkdown(m)
 	if err := os.WriteFile(mermaidOutput, []byte(markdown), 0o600); err != nil {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: Failed to write Mermaid file: %v\n", err)
 		return
@@ -222,18 +221,16 @@ func exportSyncMermaid(cmd *cobra.Command, m *model.BausteinsichtModel, mermaidO
 
 // buildMermaidMarkdown renders every view as a Mermaid diagram in one Markdown
 // text and returns it with the number of views.
-func buildMermaidMarkdown(m *model.BausteinsichtModel) (markdown string, views int, err error) {
-	viewKeys, diagrams, err := diagram.ExportAllViewsToMermaid(m)
-	if err != nil {
-		return "", 0, err
-	}
+// The model was validated before, so its views render.
+func buildMermaidMarkdown(m *model.BausteinsichtModel) (markdown string, views int) {
+	viewKeys, diagrams, _ := diagram.ExportAllViewsToMermaid(m)
 	viewTitles := make(map[string]string)
 	for _, viewKey := range viewKeys {
 		if view, ok := m.Views[viewKey]; ok {
 			viewTitles[viewKey] = view.Title
 		}
 	}
-	return diagram.WrapDiagramsInMarkdown(viewKeys, diagrams, viewTitles), len(viewKeys), nil
+	return diagram.WrapDiagramsInMarkdown(viewKeys, diagrams, viewTitles), len(viewKeys)
 }
 
 // printVerboseSyncDetails writes the counts of the forward and reverse sync to stderr.

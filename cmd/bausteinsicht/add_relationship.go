@@ -159,10 +159,7 @@ func printRelationshipJSON(r model.Relationship) error {
 		Kind:        r.Kind,
 		Description: r.Description,
 	}
-	data, err := json.MarshalIndent(out, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling JSON: %w", err)
-	}
+	data, _ := json.MarshalIndent(out, "", "  ") // plain data: cannot fail
 	fmt.Println(string(data))
 	return nil
 }
