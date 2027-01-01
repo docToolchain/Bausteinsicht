@@ -186,6 +186,9 @@ func TestGetLastModifiedDateWithoutAWorkingDirectory(t *testing.T) {
 	if err := os.Remove(gone); err != nil {
 		t.Skip("the working directory cannot be removed here")
 	}
+	if _, err := os.Getwd(); err == nil {
+		t.Skip("this system still knows the path of a removed working directory (macOS)")
+	}
 	if _, err := GetLastModifiedDate("relative.jsonc"); err == nil || !strings.Contains(err.Error(), "resolving path") {
 		t.Errorf("a relative path without a working directory: %v", err)
 	}
