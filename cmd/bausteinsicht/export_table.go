@@ -114,10 +114,7 @@ func exportTableJSON(cmd *cobra.Command, m *model.BausteinsichtModel, viewKey st
 	if err != nil {
 		return exitWithCode(err, 1)
 	}
-	data, err := json.MarshalIndent(rows, "", "  ")
-	if err != nil {
-		return exitWithCode(fmt.Errorf("marshaling JSON: %w", err), 2)
-	}
+	data, _ := json.MarshalIndent(rows, "", "  ") // strings only: cannot fail
 	dataWithNewline := append(data, '\n')
 	if _, err := cmd.OutOrStdout().Write(dataWithNewline); err != nil {
 		return exitWithCode(fmt.Errorf("writing JSON output: %w", err), 2)

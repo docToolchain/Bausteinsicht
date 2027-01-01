@@ -72,11 +72,7 @@ func runExportSequence(cmd *cobra.Command, _ []string) error {
 	}
 
 	render := func(v model.DynamicView) string {
-		src := renderSequence(diagramFormat, v, flat, m)
-		if src == "" {
-			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: view %q resolved to empty diagram\n", v.Key)
-		}
-		return src
+		return renderSequence(diagramFormat, v, flat, m)
 	}
 
 	// JSON output. (#631) With --output: write files and report "path"; without: report "source".

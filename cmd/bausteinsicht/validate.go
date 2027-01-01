@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
 	"github.com/spf13/cobra"
@@ -75,10 +77,7 @@ func outputJSON(cmd *cobra.Command, vr model.ValidationResult) error {
 			result.Warnings[i] = validateErrJSON{Path: w.Path, Message: w.Message}
 		}
 	}
-	data, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return err
-	}
+	data, _ := json.MarshalIndent(result, "", "  ") // strings and booleans: cannot fail
 	if _, err := fmt.Fprintln(cmd.OutOrStdout(), string(data)); err != nil {
 		return err
 	}
@@ -89,19 +88,21 @@ func outputJSON(cmd *cobra.Command, vr model.ValidationResult) error {
 }
 
 func outputText(cmd *cobra.Command, vr model.ValidationResult) error {
+	var b strings.Builder
 	for _, w := range vr.Warnings {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "WARNING: [%s] %s\n", w.Path, w.Message); err != nil {
-			return err
-		}
+		fmt.Fprintf(&b, "WARNING: [%s] %s\n", w.Path, w.Message)
 	}
 	if len(vr.Errors) == 0 {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "Model is valid.")
-		return err
+		b.WriteString("Model is valid.\n")
 	}
 	for _, e := range vr.Errors {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "ERROR: [%s] %s\n", e.Path, e.Message); err != nil {
-			return err
-		}
+		fmt.Fprintf(&b, "ERROR: [%s] %s\n", e.Path, e.Message)
 	}
-	return exitWithCode(fmt.Errorf("validation failed"), 1)
+	if _, err := io.WriteString(cmd.OutOrStdout(), b.String()); err != nil {
+		return err
+	}
+	if len(vr.Errors) > 0 {
+		return exitWithCode(fmt.Errorf("validation failed"), 1)
+	}
+	return nil
 }
