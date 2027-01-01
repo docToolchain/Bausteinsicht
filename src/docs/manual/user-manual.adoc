@@ -33,6 +33,8 @@ Open `architecture.drawio` in draw.io to see the generated diagrams.
 
 The model, its diagram (`architecture.drawio`) and its sync state (`.bausteinsicht-sync`) form one unit: use **one model per directory**. Several perspectives on one architecture are views (one page per view), not several models. If a directory has to hold more models, give each its own files: `bausteinsicht sync --model a.jsonc --drawio a.drawio --sync-state a.state`. The sync state remembers its model; syncing another model against it fails with a message that names the two flags.
 
+*What to commit:* the model, both `.drawio` files and `.bausteinsicht-sync`. Do not commit `architecture.jsonc.lock`: every command that changes the model leaves this lock file next to it (it only holds the process ID of the last command). `init` adds `*.jsonc.lock` to `.gitignore` for you, creating the file or appending to an existing one. In a project that was set up before, add the line yourself. (`bausteinsicht.lock`, the pin file of a workspace, is a different file and is committed.)
+
 For a detailed walkthrough, see the link:../tutorial/01_getting_started.html[Getting Started Tutorial] or the https://paul-fleischmann.com/en/projekte/bausteinsicht/tutorial/[online tutorial].
 
 === Daily Workflow
