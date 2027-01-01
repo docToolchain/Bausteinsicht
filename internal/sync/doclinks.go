@@ -69,7 +69,6 @@ type docIcon struct {
 // relative to that element's bounding box (element-level icons).
 func createDocIcon(root *etree.Element, parentCellID string, icon docIcon, x, y float64) {
 	obj := root.CreateElement("object")
-	obj.CreateAttr("id", icon.id)
 	// The glyph must be the <object>'s own "label" attribute, not a "value"
 	// attribute on the inner <mxCell> — draw.io's SVG exporter only wraps a
 	// shape in a clickable <a href> when the cell's displayed value comes
@@ -86,6 +85,10 @@ func createDocIcon(root *etree.Element, parentCellID string, icon docIcon, x, y 
 	if icon.tooltip != "" {
 		obj.CreateAttr("tooltip", icon.tooltip)
 	}
+	// id last: draw.io writes the UserObject's id as the final <object>
+	// attribute; matching that order keeps the file byte-stable across
+	// round-trips instead of flipping the attribute order on every save (#851).
+	obj.CreateAttr("id", icon.id)
 
 	cell := obj.CreateElement("mxCell")
 	cell.CreateAttr("style", fmt.Sprintf(
