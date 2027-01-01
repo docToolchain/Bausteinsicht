@@ -37,7 +37,7 @@ func LoadDocument(path string) (*Document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("LoadDocument %q: %w", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	tree := etree.NewDocument()
 	if _, err := tree.ReadFrom(io.TeeReader(f, h)); err != nil {
