@@ -12,8 +12,11 @@ import (
 	"sort"
 )
 
+// exit ends the process; tests replace it.
+var exit = os.Exit
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // run is main with its inputs and outputs as arguments; it returns the exit code.
@@ -69,7 +72,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	// Generate report
-	report := generateReport(testResults, coverageData, coverageDetails)
+	report := generate(testResults, coverageData, coverageDetails)
 
 	// Detect performance regressions
 	regressions := report.DetectPerformanceRegression(*slowThreshold)
@@ -92,7 +95,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Output report in requested format
 	switch *outputFormat {
 	case "json":
-		output, err := json.MarshalIndent(report, "", "  ")
+		output, err := json.MarshalIndent(report, "", "  ") // fails for a NaN or an infinite number
 		if err != nil {
 			fmt.Fprintf(stderr, "Error marshaling JSON: %v\n", err)
 			return 1
@@ -200,6 +203,9 @@ func loadReport(path string) (*Report, error) {
 	}
 	return &report, nil
 }
+
+// generate builds the report; tests replace it.
+var generate = generateReport
 
 func generateReport(tests []TestResult, coverage map[string]*CoverageInfo, details *CoverageDetails) *Report {
 	stats := aggregateTests(tests)
