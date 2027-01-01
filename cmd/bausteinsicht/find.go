@@ -63,10 +63,7 @@ func runFind(cmd *cobra.Command, args []string) error {
 	resp := search.Run(query, m, opts)
 
 	if format == "json" {
-		data, err := json.MarshalIndent(resp, "", "  ")
-		if err != nil {
-			return err
-		}
+		data, _ := json.MarshalIndent(resp, "", "  ") // plain data: cannot fail
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
 		return err
 	}

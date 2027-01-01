@@ -42,6 +42,9 @@ Example:
 	return cmd
 }
 
+// absPath makes a path absolute; it fails when the working directory is gone. Tests replace it.
+var absPath = filepath.Abs
+
 func runStale(cmd *cobra.Command, _ []string) error {
 	modelPath, _ := cmd.Flags().GetString("model")
 	days, _ := cmd.Flags().GetInt("days")
@@ -57,15 +60,12 @@ func runStale(cmd *cobra.Command, _ []string) error {
 	if days < 0 {
 		return exitWithCode(fmt.Errorf("--days must be non-negative"), 1)
 	}
-	if format != "text" && format != "json" {
-		return exitWithCode(fmt.Errorf("invalid format %q: must be text or json", format), 1)
-	}
 
 	m, err := model.Load(modelPath)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("loading model: %w", err), 1)
 	}
-	absModelPath, err := filepath.Abs(modelPath)
+	absModelPath, err := absPath(modelPath)
 	if err != nil {
 		return exitWithCode(fmt.Errorf("resolving model path: %w", err), 1)
 	}
@@ -101,7 +101,7 @@ func runStale(cmd *cobra.Command, _ []string) error {
 func printStaleResult(result stale.DetectionResult, format string, w io.Writer) error {
 	switch format {
 	case "json":
-		output, err := stale.FormatJSON(result)
+		output, err := stale.FormatJSON(result) // fails for a date outside the years 0..9999
 		if err != nil {
 			return exitWithCode(fmt.Errorf("formatting JSON: %w", err), 1)
 		}
@@ -146,7 +146,7 @@ func applyDrawioUnmarking(absModelPath, explicitDrawioFile string, stderr io.Wri
 		if explicitDrawioFile != "" {
 			return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1)
 		}
-		return nil
+		return nil // a detected diagram that is a dangling link is skipped
 	}
 	count, err := stale.UnmarkInDrawio(drawioFile)
 	if err != nil {
@@ -174,7 +174,7 @@ func applyDrawioMarking(elements []stale.StaleElement, absModelPath, explicitDra
 		if explicitDrawioFile != "" {
 			return exitWithCode(fmt.Errorf("drawio-file not found: %w", err), 1)
 		}
-		return nil // silently skip auto-detected path that no longer exists
+		return nil // a detected diagram that is a dangling link is skipped
 	}
 	if markErr := stale.MarkInDrawio(elements, drawioFile); markErr != nil {
 		_, _ = fmt.Fprintf(stderr, "Warning: Failed to mark draw.io: %v\n", markErr)

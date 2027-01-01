@@ -47,7 +47,7 @@ func runSnapshotList(cmd *cobra.Command, _ []string) error {
 
 	switch format {
 	case "json":
-		data, err := json.MarshalIndent(snapshots, "", "  ")
+		data, err := json.MarshalIndent(snapshots, "", "  ") // fails for a timestamp outside the years 0..9999
 		if err != nil {
 			return exitWithCode(fmt.Errorf("marshaling snapshots: %w", err), 2)
 		}

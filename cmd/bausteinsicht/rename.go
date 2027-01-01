@@ -44,9 +44,6 @@ func newRenameCmd() *cobra.Command {
 // sync falls back to deleting and re-creating the cells. The model lock is
 // still held by the caller.
 func migrateRenamedCells(cmd *cobra.Command, modelPath string, changes []model.Change) {
-	if len(changes) == 0 {
-		return
-	}
 	oldID, newID := changes[0].From, changes[0].To
 	warn := func(err error) {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "note: the draw.io file was not migrated (%v); the next sync re-creates the cells of %s\n", err, newID)

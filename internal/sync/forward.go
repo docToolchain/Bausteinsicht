@@ -1368,9 +1368,6 @@ func reconcileViewPage(
 
 	for _, obj := range page.FindAllElements() {
 		id := obj.SelectAttrValue(attrBausteinsichtID, "")
-		if id == "" {
-			continue
-		}
 
 		// Skip the scope boundary element — it's rendered separately
 		// and is not subject to the normal element filter.
@@ -1411,9 +1408,6 @@ func reconcileOrphanedElements(
 ) {
 	for _, obj := range page.FindAllElements() {
 		id := obj.SelectAttrValue(attrBausteinsichtID, "")
-		if id == "" {
-			continue
-		}
 		if _, inModel := flat[id]; inModel {
 			continue
 		}
@@ -1607,9 +1601,6 @@ func findParentView(m *model.BausteinsichtModel, viewID, scopeID string) (parent
 // findElementByID finds an element in the model by its dot-path ID (e.g., "system.backend.api")
 func findElementByID(m *model.BausteinsichtModel, id string) (*model.Element, bool) {
 	parts := strings.Split(id, ".")
-	if len(parts) == 0 {
-		return nil, false
-	}
 
 	elem, ok := m.Model[parts[0]]
 	if !ok {

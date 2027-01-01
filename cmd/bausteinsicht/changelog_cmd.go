@@ -83,7 +83,7 @@ func runChangelog(cmd *cobra.Command, _ []string) error {
 		result = changelog.RenderAsciiDoc(cl)
 	case "json":
 		var err error
-		result, err = changelog.RenderJSON(cl)
+		result, err = changelog.RenderJSON(cl) // fails for a date outside the years 0..9999
 		if err != nil {
 			return exitWithCode(fmt.Errorf("rendering JSON: %w", err), 2)
 		}
