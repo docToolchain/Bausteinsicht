@@ -270,6 +270,7 @@ var validLayouts = map[string]bool{
 	"layered": true,
 	"grid":    true,
 	"none":    true,
+	"nested":  true,
 }
 
 func validateViews(m *BausteinsichtModel) []ValidationError {
@@ -294,7 +295,7 @@ func validateView(m *BausteinsichtModel, path string, view View, validTagIDs map
 	if !validLayouts[view.Layout] {
 		errs = append(errs, ValidationError{
 			Path:    path,
-			Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", or empty)", view.Layout),
+			Message: fmt.Sprintf("invalid layout %q (must be \"layered\", \"grid\", \"none\", \"nested\", or empty)", view.Layout),
 		})
 	}
 	errs = append(errs, validateDocLinks(path+docLinksSuffix, view.DocLinks)...)
@@ -305,6 +306,12 @@ func validateView(m *BausteinsichtModel, path string, view View, validTagIDs map
 				Message: fmt.Sprintf("scope %q does not resolve to an existing element", view.Scope),
 			})
 		}
+	}
+	if view.Layout == "nested" && view.Scope == "" {
+		errs = append(errs, ValidationError{
+			Path:    path,
+			Message: "layout \"nested\" requires a \"scope\" (it renders the scope's container nesting as concentric containers)",
+		})
 	}
 	errs = append(errs, missingViewElements(m, path+".include", view.Include)...)
 	errs = append(errs, missingViewElements(m, path+".exclude", view.Exclude)...)

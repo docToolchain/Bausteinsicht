@@ -247,7 +247,7 @@ func TestGenerator_ConstraintRuleEnum(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s.Definitions["Constraint"].Properties["rule"].Enum
-	want := []string{"allowed-relationship", "max-depth", "no-circular-dependency", "no-relationship", "required-field", "technology-allowed"}
+	want := []string{"allowed-relationship", "max-depth", "no-circular-dependency", "no-outgoing-dependency", "no-relationship", "required-field", "technology-allowed"}
 	if len(got) != len(want) {
 		t.Fatalf("enum of Constraint.rule = %v, want %v", got, want)
 	}
