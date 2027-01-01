@@ -53,6 +53,7 @@ func NewRootCmd() *cobra.Command {
 	rootCmd.AddCommand(newRemoveCmd())
 	rootCmd.AddCommand(newWatchCmd())
 	rootCmd.AddCommand(newLayoutCmd())
+	rootCmd.AddCommand(newRepairBoxesCmd())
 	rootCmd.AddCommand(newReplCmd())
 	rootCmd.AddCommand(newExportCmd())
 	rootCmd.AddCommand(newExportTableCmd())

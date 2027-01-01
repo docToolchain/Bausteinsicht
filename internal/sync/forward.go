@@ -183,7 +183,32 @@ func ApplyForward(
 		applyForwardPerView(in, &fwdOpts)
 	}
 	result.reportUnstyledKinds()
+	warnBrokenBoxes(doc, result)
 	return result
+}
+
+// warnBrokenBoxes scans every page for elements whose text fields no longer fit
+// their (hand-resized) shape and, if there are any, adds one warning that points
+// at the `repair-boxes` command (#881). Sync deliberately does not refit them
+// itself: the change is left explicit and reviewable.
+func warnBrokenBoxes(doc *drawio.Document, result *ForwardResult) {
+	var sample drawio.BoxRepair
+	count := 0
+	for _, page := range doc.Pages() {
+		for _, b := range page.DetectBrokenBoxes() {
+			if count == 0 {
+				sample = b
+			}
+			count++
+		}
+	}
+	if count == 0 {
+		return
+	}
+	result.Warnings = append(result.Warnings, fmt.Sprintf(
+		"%d element text box(es) no longer fit their shape (e.g. %q on page %q); "+
+			"run 'bausteinsicht repair-boxes' to refit them (or '--dry-run' to preview)",
+		count, sample.ElementID, sample.Page))
 }
 
 // applyForwardToPage applies all changes to a single page (legacy/no-views mode).
