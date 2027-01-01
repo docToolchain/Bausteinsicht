@@ -164,10 +164,7 @@ func RenameObjectKey(data []byte, path []string, newKey string) ([]byte, error) 
 		return nil, fmt.Errorf("path %v does not end at an object key", path)
 	}
 	keyEnd := skipString(data, entry, len(data))
-	quoted, err := json.Marshal(newKey)
-	if err != nil {
-		return nil, err
-	}
+	quoted, _ := json.Marshal(newKey) // cannot fail for a string
 	out := append([]byte{}, data[:entry]...)
 	out = append(out, quoted...)
 	return append(out, data[keyEnd:]...), nil
