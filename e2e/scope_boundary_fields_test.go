@@ -143,8 +143,12 @@ func TestSyncBoundaryTechnologyDeletion(t *testing.T) {
 		removeAttr = "upgrade then remove boundary attribute"
 		removeLine = "upgrade then remove boundary line"
 	)
-	for _, scenario := range []string{"upgrade", "delete", "unknown hash", removeAttr, removeLine} {
-		t.Run(scenario, func(t *testing.T) {
+	for _, name := range []string{
+		"upgrade", "delete", "unknown hash", removeAttr, removeLine,
+		"upgrade then rename", "delete then rename", "unknown hash then rename",
+	} {
+		t.Run(name, func(t *testing.T) {
+			scenario, rename := strings.CutSuffix(name, " then rename")
 			dir, edited := syncNewScopeBoundary(t, strings.Repeat("a", 59)+"…")
 			diagram := filepath.Join(dir, "architecture.drawio")
 			doc := assertDrawioWellFormed(t, diagram)
@@ -182,6 +186,11 @@ func TestSyncBoundaryTechnologyDeletion(t *testing.T) {
 				if scenario == "unknown hash" {
 					recordDiagramHash(t, dir, "")
 				}
+			}
+			// Migrating the IDs must not acknowledge pending diagram edits (#874).
+			if rename {
+				runCLI(t, bin, dir, "rename", "--id", "s.c", "--to", "api")
+				edited = strings.NewReplacer(`"c":`, `"api":`, `"s.c`, `"s.api`).Replace(edited)
 			}
 			out := runCLI(t, bin, dir, "sync")
 			if (scenario == "unknown hash" || scenario == removeAttr || scenario == removeLine) && !strings.Contains(out, "Technology conflict") {

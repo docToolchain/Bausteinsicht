@@ -280,6 +280,9 @@ When both views match the saved preview and the boundary still confirms the save
 * If the diagram changed and only one boundary copy remains, that copy takes precedence over the missing ordinary value. Sync keeps the saved technology and warns because the file hash cannot identify which page was edited.
 * If the hash is unavailable, sync warns about the conflict and treats the missing ordinary value as a deletion.
 
+The `rename` command updates `drawio_hash` only if the diagram matched the saved hash before the rename.
+Otherwise it leaves the previous hash in place so the next `sync` can detect pending edits, including a deleted technology attribute.
+
 An explicit empty boundary attribute or removal of both copies does not confirm the saved technology.
 The original description cannot be inferred from the preview.
 
