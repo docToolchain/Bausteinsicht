@@ -101,10 +101,7 @@ func RenderHTML(m *model.BausteinsichtModel, viewKey string) (string, error) {
 	nodes := []HTMLNode{}
 	x, y := 50.0, 50.0
 	for _, id := range resolved {
-		elem := flat[id]
-		if elem == nil {
-			continue
-		}
+		elem := flat[id] // every resolved ID is in the flat model
 
 		style := ColorForKind(elem.Kind)
 		title := elem.Title
