@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/docToolchain/Bausteinsicht/internal/model"
@@ -12,10 +13,11 @@ import (
 
 // NewRootCmd creates and returns the root cobra command with global flags.
 func NewRootCmd() *cobra.Command {
+	info, _ := debug.ReadBuildInfo()
 	rootCmd := &cobra.Command{
 		Use:     "bausteinsicht",
 		Short:   "Architecture-as-code with draw.io synchronization",
-		Version: version,
+		Version: buildVersion(version, info),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Flags().GetString("format")
 			format = strings.ToLower(format)
