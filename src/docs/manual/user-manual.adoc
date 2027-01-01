@@ -166,18 +166,46 @@ walk nested `children` in snapshots.
 The main `model` and top-level `relationships` are separate from these
 snapshots. `diff` compares the two snapshots, not the main model against
 `toBe`. Normal view rendering and exports still use the main model and
-relationships. To export the proposed architecture, put the proposed elements
-and relationships in the main sections of a separate model file. Update the
-view's `include` list to cover the proposed elements, then export that file.
-In the example below, add `cache` to the `context` view so the export shows
-both the cache and its relationship from `api`. `diff --view <key>` filters the changes to the named view; it does
-not switch the model that exports use.
+relationships. `diff --view <key>` filters the changes to the named view;
+it does not switch the model that exports use.
+
+To export the proposed architecture, copy the model file to a separate
+directory (for example, `proposal/architecture.jsonc`). Put the proposed
+elements in its main `model` section and the proposed relationships in its
+top-level `relationships` array. Update the view's `include` list to cover
+the proposed elements. In the example below, add `cache` to the `context`
+view so the export shows both the cache and its relationship from `api`.
+
+For PNG or SVG images, first sync the proposal to generate its own
+`proposal/architecture.drawio` and sync state. Then export with the same
+`--model` path (replace `png` with `svg` for SVG images):
+
+[source,bash]
+----
+bausteinsicht sync --model proposal/architecture.jsonc
+bausteinsicht export --model proposal/architecture.jsonc --image-format png --view context --output proposal/images
+----
+
+For text-based diagrams, `export-diagram` reads the model directly and does
+not require a prior sync or a draw.io file:
+
+[source,bash]
+----
+bausteinsicht export-diagram --model proposal/architecture.jsonc --diagram-format mermaid --view context
+----
 
 `diff` matches relationships by their `from` and `to` endpoints. If both
 endpoints still match, `diff --format json` reports a change only when the
 `label` changes. The default text report lists additions and removals, but
 not label-only changes. A change to `kind`, `technology`, or `description`
 alone does not show up in either format.
+
+Relationships may share the same ordered pair of endpoints if their `kind`
+or `label` differs (BR-012). However, `diff` retains only the last relationship
+for each `from`/`to` pair in each snapshot. Changes to the other relationships
+can be missed in both output formats, so an empty diff does not necessarily
+mean the snapshots are identical. Compare those relationships manually when
+more than one shares the same pair.
 
 In this example, the main model still connects the API to the database.
 The proposal adds a cache and replaces that connection.
