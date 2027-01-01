@@ -78,10 +78,7 @@ func runAddSpecificationElement(cmd *cobra.Command, args []string) error {
 		if description != "" {
 			result["description"] = description
 		}
-		jsonBytes, err := json.MarshalIndent(result, "", "  ")
-		if err != nil {
-			return fmt.Errorf("encoding result: %w", err)
-		}
+		jsonBytes, _ := json.MarshalIndent(result, "", "  ") // plain data: cannot fail
 		fmt.Println(string(jsonBytes))
 	} else {
 		fmt.Printf("Element type '%s' added to specification\n", key)
@@ -154,10 +151,7 @@ func runAddSpecificationRelationship(cmd *cobra.Command, args []string) error {
 		if description != "" {
 			result["description"] = description
 		}
-		jsonBytes, err := json.MarshalIndent(result, "", "  ")
-		if err != nil {
-			return fmt.Errorf("encoding result: %w", err)
-		}
+		jsonBytes, _ := json.MarshalIndent(result, "", "  ") // plain data: cannot fail
 		fmt.Println(string(jsonBytes))
 	} else {
 		fmt.Printf("Relationship type '%s' added to specification\n", key)
@@ -212,15 +206,7 @@ func loadModelForSpecificationCmd(cmd *cobra.Command, key string) (*model.Bauste
 func insertSpecificationKind(data []byte, section, key string, kind any) ([]byte, error) {
 	sectionPath := []string{"specification", section}
 	if model.HasPath(data, sectionPath) {
-		entry, err := marshalEntryJSON(kind, 3)
-		if err != nil {
-			return nil, err
-		}
-		return model.InsertObjectEntry(data, sectionPath, key, entry)
+		return model.InsertObjectEntry(data, sectionPath, key, marshalEntryJSON(kind, 3))
 	}
-	entry, err := marshalEntryJSON(map[string]any{key: kind}, 2)
-	if err != nil {
-		return nil, err
-	}
-	return model.InsertObjectEntry(data, []string{"specification"}, section, entry)
+	return model.InsertObjectEntry(data, []string{"specification"}, section, marshalEntryJSON(map[string]any{key: kind}, 2))
 }

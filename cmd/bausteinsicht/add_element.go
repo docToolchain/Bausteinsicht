@@ -143,65 +143,28 @@ func insertElement(m *model.BausteinsichtModel, parent, id string, elem model.El
 	if _, exists := parentElem.Children[id]; exists {
 		return "", exitWithCode(fmt.Errorf("element %q already exists under %q", id, parent), 1)
 	}
-	if err := addChildToParent(m, parent, id, elem); err != nil {
-		return "", exitWithCode(err, 1)
-	}
+	addChildToParent(m, parent, id, elem)
 	return parent + "." + id, nil
 }
 
-// addChildToParent traverses the model to the parent and adds the child element.
-func addChildToParent(m *model.BausteinsichtModel, parentPath, childID string, child model.Element) error {
+// addChildToParent adds the child below the parent with the given dot path. The
+// caller has resolved the parent already, so every part of the path exists.
+func addChildToParent(m *model.BausteinsichtModel, parentPath, childID string, child model.Element) {
 	parts := splitDotPath(parentPath)
+	m.Model[parts[0]] = withChild(m.Model[parts[0]], parts[1:], childID, child)
+}
 
-	// Get root element
-	root, ok := m.Model[parts[0]]
-	if !ok {
-		return fmt.Errorf("element %q not found", parts[0])
-	}
-
-	if len(parts) == 1 {
-		if root.Children == nil {
-			root.Children = make(map[string]model.Element)
+// withChild returns e with the child added below the element that path leads to.
+func withChild(e model.Element, path []string, childID string, child model.Element) model.Element {
+	if len(path) == 0 {
+		if e.Children == nil {
+			e.Children = make(map[string]model.Element)
 		}
-		root.Children[childID] = child
-		m.Model[parts[0]] = root
-		return nil
+		e.Children[childID] = child
+		return e
 	}
-
-	// Traverse to parent, building a stack of elements to update
-	stack := []model.Element{root}
-	current := root
-	for _, part := range parts[1:] {
-		if current.Children == nil {
-			return fmt.Errorf("no children at %q", part)
-		}
-		next, ok := current.Children[part]
-		if !ok {
-			return fmt.Errorf("element %q not found", part)
-		}
-		stack = append(stack, next)
-		current = next
-	}
-
-	// Add child to the deepest parent
-	if current.Children == nil {
-		current.Children = make(map[string]model.Element)
-	}
-	current.Children[childID] = child
-	stack[len(stack)-1] = current
-
-	// Walk back up the stack updating parents
-	for i := len(stack) - 1; i > 0; i-- {
-		parentElem := stack[i-1]
-		if parentElem.Children == nil {
-			parentElem.Children = make(map[string]model.Element)
-		}
-		parentElem.Children[parts[i]] = stack[i]
-		stack[i-1] = parentElem
-	}
-
-	m.Model[parts[0]] = stack[0]
-	return nil
+	e.Children[path[0]] = withChild(e.Children[path[0]], path[1:], childID, child)
+	return e
 }
 
 func splitDotPath(path string) []string {

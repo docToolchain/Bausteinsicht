@@ -91,11 +91,8 @@ func printEditResult(w io.Writer, format string, dryRun bool, changes []model.Ch
 		changes = []model.Change{}
 	}
 	if format == "json" {
-		data, err := json.MarshalIndent(editResult{DryRun: dryRun, Changes: changes}, "", "  ")
-		if err != nil {
-			return fmt.Errorf("encoding result: %w", err)
-		}
-		_, err = fmt.Fprintln(w, string(data))
+		data, _ := json.MarshalIndent(editResult{DryRun: dryRun, Changes: changes}, "", "  ") // plain data: cannot fail
+		_, err := fmt.Fprintln(w, string(data))
 		return err
 	}
 	if dryRun {

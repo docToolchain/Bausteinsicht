@@ -6,8 +6,13 @@ import (
 	"testing"
 )
 
+// fataler is the part of *testing.T that the helpers need; tests of the helpers themselves replace it.
+type fataler interface {
+	Fatalf(format string, args ...any)
+}
+
 type TestChaos struct {
-	t      *testing.T
+	t      fataler
 	tmpDir string
 }
 
@@ -27,24 +32,15 @@ func (tc *TestChaos) TmpDir() string {
 
 // CorruptFile truncates a file (simulating partial write).
 func (tc *TestChaos) CorruptFile(path string) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		tc.t.Fatalf("CorruptFile: %v", err)
-	}
-	defer f.Close() //nolint:errcheck
-	if _, err := f.WriteString(""); err != nil {
-		tc.t.Fatalf("CorruptFile truncate: %v", err)
-	}
+	tc.CorruptFilePartial(path, "")
 }
 
-// CorruptFilePartial truncates file to partial content.
+// CorruptFilePartial truncates file to partial content. The file must exist.
 func (tc *TestChaos) CorruptFilePartial(path, content string) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
+	if _, err := os.Stat(path); err != nil {
 		tc.t.Fatalf("CorruptFilePartial: %v", err)
 	}
-	defer f.Close() //nolint:errcheck
-	if _, err := f.WriteString(content); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		tc.t.Fatalf("CorruptFilePartial write: %v", err)
 	}
 }
@@ -76,11 +72,9 @@ func (tc *TestChaos) CreateEmptyFile(path string) string {
 	if err := os.MkdirAll(filepath.Dir(absPath), 0755); err != nil {
 		tc.t.Fatalf("CreateEmptyFile mkdir: %v", err)
 	}
-	f, err := os.Create(absPath)
-	if err != nil {
+	if err := os.WriteFile(absPath, nil, 0644); err != nil {
 		tc.t.Fatalf("CreateEmptyFile: %v", err)
 	}
-	defer f.Close() //nolint:errcheck
 	return absPath
 }
 

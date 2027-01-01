@@ -28,10 +28,7 @@ func savePatched(w io.Writer, modelPath string, m *model.BausteinsichtModel, pat
 // cannot be applied or the check fails, it falls back to a full model.Save and
 // says so on w, because that rewrites the whole file.
 func savePatchedChanges(w io.Writer, modelPath string, m *model.BausteinsichtModel, changes []model.Change, patch func([]byte, []model.Change) ([]byte, error)) error {
-	want, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
+	want, _ := json.Marshal(m) // a model is plain data: cannot fail
 	patchErr := model.PatchInsert(modelPath, func(data []byte) ([]byte, error) {
 		out, err := patch(data, changes)
 		if err != nil {
@@ -41,10 +38,7 @@ func savePatchedChanges(w io.Writer, modelPath string, m *model.BausteinsichtMod
 		if err != nil {
 			return nil, fmt.Errorf("the patched text does not parse: %w", err)
 		}
-		got, err := json.Marshal(parsed)
-		if err != nil {
-			return nil, err
-		}
+		got, _ := json.Marshal(parsed)
 		if !bytes.Equal(got, want) {
 			return nil, fmt.Errorf("the patched text differs from the edited model")
 		}
@@ -60,13 +54,11 @@ func savePatchedChanges(w io.Writer, modelPath string, m *model.BausteinsichtMod
 // marshalEntryJSON renders v as JSON for use as the value of an object entry
 // whose key sits at the given depth (each level is two spaces). The first line
 // carries no indent, the following lines are indented to match the entry.
-func marshalEntryJSON(v any, depth int) (string, error) {
+func marshalEntryJSON(v any, depth int) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent(strings.Repeat("  ", depth), "  ")
-	if err := enc.Encode(v); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(buf.String(), "\n"), nil
+	_ = enc.Encode(v) // the values are views, kinds and strings: cannot fail
+	return strings.TrimRight(buf.String(), "\n")
 }
