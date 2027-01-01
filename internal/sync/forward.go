@@ -307,6 +307,20 @@ func applyForwardToView(in forwardRenderInputs, opts *ForwardOptions, viewID str
 		clearPageElements(page)
 	}
 
+	// A hand-drawn element carries draw.io's own random cell id (e.g. "x1")
+	// instead of the page-scoped "<view>--<id>" convention that the rest of the
+	// forward pass builds connector endpoints and parent refs from. Normalise
+	// such cells to the convention before anything references them, so edges to
+	// a drawn element resolve instead of dangling (#847). This runs after the
+	// fingerprint above, so a normalization-only change is still detected as a
+	// change, and a subsequent unchanged sync stays idempotent. A drawn element
+	// whose convention id is already taken by another cell cannot be normalized;
+	// NormalizeCellIDs returns a warning naming it instead of silently leaving
+	// its edges dangling (#847).
+	if _, normWarnings := page.NormalizeCellIDs(); len(normWarnings) > 0 {
+		in.result.Warnings = append(in.result.Warnings, normWarnings...)
+	}
+
 	if scopeID != "" {
 		createScopeBoundary(scopeID, viewID, page, in.templates, in.flat, &m.Specification, in.result)
 		// Include scope element in the filter so connectors targeting the
