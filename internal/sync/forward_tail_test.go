@@ -330,13 +330,15 @@ func TestForwardSmallHelpers(t *testing.T) {
 		t.Error("no sub-cell styles, no sub-cells")
 	}
 
-	// reconcileViewPage without a filter leaves the page as it is.
+	// reconcileViewPage without a filter leaves the page as it is. The model
+	// knows "a", so without the nil-filter guard the element would be removed
+	// as being outside the view.
 	doc := drawio.NewDocument()
 	page := doc.AddPage("view-v", "V")
 	if err := page.CreateElement(drawio.ElementData{ID: "a", Kind: "container", Title: "A", Width: 10, Height: 10}, ""); err != nil {
 		t.Fatal(err)
 	}
-	reconcileViewPage(page, nil, map[string]*model.Element{}, "", "v", &ForwardResult{})
+	reconcileViewPage(page, nil, map[string]*model.Element{"a": {Title: "A"}}, "", "v", &ForwardResult{})
 	if page.FindElement("a") == nil {
 		t.Error("no filter, no reconciliation")
 	}
