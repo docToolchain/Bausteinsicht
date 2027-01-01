@@ -24,12 +24,8 @@ func MarkInDrawio(staleElements []StaleElement, drawioPath string) error {
 		return fmt.Errorf("loading draw.io document: %w", err)
 	}
 
-	pages := doc.Pages()
-	if len(pages) == 0 {
-		return fmt.Errorf("no diagram page found in %s", drawioPath)
-	}
-
-	for _, page := range pages {
+	// LoadDocument accepts only a file with at least one page.
+	for _, page := range doc.Pages() {
 		markPageStaleElements(page, staleElements)
 	}
 
@@ -74,11 +70,8 @@ func UnmarkInDrawio(drawioPath string) (int, error) {
 
 	count := 0
 	for _, page := range doc.Pages() {
-		root := page.Root()
-		if root == nil {
-			continue
-		}
-		for _, obj := range root.SelectElements("object") {
+		// LoadDocument accepts only pages that have a root.
+		for _, obj := range page.Root().SelectElements("object") {
 			if unmarkStaleElement(obj) {
 				count++
 			}
@@ -227,9 +220,6 @@ func setStyleProperty(style, key, value string) string {
 	}
 	if !found {
 		result = append(result, key+"="+value)
-	}
-	if len(result) == 0 {
-		return ""
 	}
 	return strings.Join(result, ";") + ";"
 }
