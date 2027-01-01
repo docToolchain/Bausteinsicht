@@ -2,6 +2,7 @@ package sync
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -62,6 +63,7 @@ type ChangeSet struct {
 type drawioElemSnapshot struct {
 	title       string
 	technology  string
+	techInBoth  bool // The cell has both technology text and a technology attribute.
 	description string
 	kind        string
 }
@@ -223,7 +225,7 @@ func DetectChanges(m *model.BausteinsichtModel, doc *drawio.Document, lastState 
 	cs := &ChangeSet{}
 
 	flatModel, _ := model.FlattenElements(m)
-	drawioElems := extractDrawioElements(doc, lastState.Elements, cs)
+	drawioElems := extractDrawioElements(doc, lastState, cs)
 	visibleElems := computeVisibleElements(m)
 	newPageOnly := computeNewPageOnlyElements(m, newPageIDs)
 	detectElementChanges(cs, flatModel, drawioElems, lastState, visibleElems, newPageOnly)
@@ -244,8 +246,9 @@ func DetectChanges(m *model.BausteinsichtModel, doc *drawio.Document, lastState 
 
 // pageSnapshot is the data of an element as one draw.io page shows it.
 type pageSnapshot struct {
-	page string
-	snap drawioElemSnapshot
+	page        string
+	snap        drawioElemSnapshot
+	missingTech bool
 }
 
 // onPage reports whether snaps already has the element of the page named page.
@@ -266,10 +269,12 @@ func onPage(snaps []pageSnapshot, page string) bool {
 // cs gets a warning that names the ignored values (#684).
 // It reads from child text sub-cells first, falling back to HTML label parsing
 // for backward compatibility with older draw.io files.
-func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, cs *ChangeSet) map[string]drawioElemSnapshot {
-	byID, order := collectPageSnapshots(doc)
+func extractDrawioElements(doc *drawio.Document, state *SyncState, cs *ChangeSet) map[string]drawioElemSnapshot {
+	last := state.Elements
+	byID, order := collectPageSnapshots(doc, last)
 	result := make(map[string]drawioElemSnapshot, len(byID))
 	for _, id := range order {
+		preserveBoundaryTechnology(id, byID[id], state, doc.SourceHash(), cs)
 		result[id] = chooseElementSnapshot(id, byID[id], last, cs)
 	}
 	return result
@@ -277,7 +282,7 @@ func extractDrawioElements(doc *drawio.Document, last map[string]ElementState, c
 
 // collectPageSnapshots reads every element cell of every page: what each page
 // shows of every element, and the IDs in the order in which they were first seen.
-func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot, order []string) {
+func collectPageSnapshots(doc *drawio.Document, last map[string]ElementState) (byID map[string][]pageSnapshot, order []string) {
 	byID = make(map[string][]pageSnapshot)
 	for _, page := range doc.Pages() {
 		for _, obj := range page.FindAllElements() {
@@ -290,7 +295,18 @@ func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot,
 			if onPage(byID[id], page.Name()) {
 				continue
 			}
-			byID[id] = append(byID[id], pageSnapshot{page: page.Name(), snap: snapshotOfElementCell(page, obj)})
+			previous := last[id]
+			snap := snapshotOfElementCell(page, obj, previous.Technology)
+			// A preview must not win over an edit on another page (#874).
+			// Keep the raw cell for forward reconciliation to repair the tooltip.
+			if full := previous.Description; drawio.IsTruncatedDescription(snap.description, full) {
+				snap.description = full
+			}
+			byID[id] = append(byID[id], pageSnapshot{
+				page: page.Name(), snap: snap,
+				missingTech: previous.Technology != "" && snap.technology == "" &&
+					obj.SelectAttr(fieldTechnology) == nil && obj.SelectAttrValue("label", "") == "",
+			})
 		}
 	}
 	return byID, order
@@ -298,13 +314,17 @@ func collectPageSnapshots(doc *drawio.Document) (byID map[string][]pageSnapshot,
 
 // snapshotOfElementCell reads the title, technology, description and kind that a
 // cell shows.
-func snapshotOfElementCell(page *drawio.Page, obj *etree.Element) drawioElemSnapshot {
+func snapshotOfElementCell(page *drawio.Page, obj *etree.Element, previousTech string) drawioElemSnapshot {
 	// ReadElementFields checks for child text sub-cells first,
 	// then falls back to ParseLabel for backward compat.
 	title, technology, labelDesc := page.ReadElementFields(obj)
-	// Fall back to XML attribute if label doesn't contain technology (#186).
-	if technology == "" {
-		technology = obj.SelectAttrValue(fieldTechnology, "")
+	kind := obj.SelectAttrValue("bausteinsicht_kind", "")
+	// A boundary also exposes technology in the data panel. An unchanged
+	// label must not hide an edit there (#874). Keep label edits intact.
+	attr := obj.SelectAttr(fieldTechnology)
+	techInBoth := technology != "" && attr != nil
+	if attr != nil && (technology == "" || (strings.HasSuffix(kind, "_boundary") && technology == previousTech)) {
+		technology = attr.Value
 	}
 	description := obj.SelectAttrValue("tooltip", "")
 	if description == "" {
@@ -313,8 +333,45 @@ func snapshotOfElementCell(page *drawio.Page, obj *etree.Element) drawioElemSnap
 	return drawioElemSnapshot{
 		title:       title,
 		technology:  technology,
+		techInBoth:  techInBoth,
 		description: description,
-		kind:        obj.SelectAttrValue("bausteinsicht_kind", ""),
+		kind:        kind,
+	}
+}
+
+// Old sync could save a boundary preview and leave an ordinary view
+// without technology (#874). The same cells can result from deleting the
+// ordinary attribute by hand. On a changed diagram, a surviving boundary
+// copy takes precedence only if its other copy is missing too.
+func preserveBoundaryTechnology(id string, snaps []pageSnapshot, state *SyncState, sourceHash string, cs *ChangeSet) {
+	last := state.Elements[id]
+	if last.Technology == "" || !drawio.LooksLikeLabelPreview(last.Description) {
+		return
+	}
+	known := sourceHash != "" && state.DrawioHash != ""
+	changed := known && sourceHash != state.DrawioHash
+	if !slices.ContainsFunc(snaps, func(ps pageSnapshot) bool {
+		s := ps.snap
+		return s.kind == last.Kind+"_boundary" && s.technology == last.Technology &&
+			s.description == last.Description && (!changed || !s.techInBoth)
+	}) {
+		return
+	}
+	for i, ps := range snaps {
+		if !ps.missingTech || ps.snap.kind != last.Kind || ps.snap.description != last.Description {
+			continue
+		}
+		if !known {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Technology conflict for %q: diagram hash unavailable, treating missing technology on page %q as a deletion", id, ps.page))
+			return
+		}
+		if changed {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Technology conflict for %q: keeping %q from the remaining boundary copy despite missing technology on page %q",
+				id, last.Technology, ps.page))
+		}
+		snaps[i].snap.technology = last.Technology
 	}
 }
 
@@ -829,19 +886,18 @@ func reconcileElementFieldsAcrossViews(
 		return
 	}
 
-	title, technology, labelDesc := page.ReadElementFields(obj)
-	if technology == "" {
-		technology = obj.SelectAttrValue(fieldTechnology, "")
+	snap := snapshotOfElementCell(page, obj, lastElem.Technology)
+	if snap.kind == lastElem.Kind+"_boundary" && snap.technology != lastElem.Technology {
+		attr := obj.SelectAttrValue(fieldTechnology, lastElem.Technology)
+		if attr != lastElem.Technology && attr != snap.technology {
+			cs.Warnings = append(cs.Warnings, fmt.Sprintf(
+				"Conflicting technology edits on boundary %q on page %q: using label %q, ignoring attribute %q",
+				id, page.Name(), snap.technology, attr))
+		}
 	}
-	tooltipDesc := obj.SelectAttrValue("tooltip", "")
-	description := tooltipDesc
-	if description == "" {
-		description = labelDesc
-	}
-
-	emitStaleFieldChange(cs, emitted, id, fieldTitle, lastElem.Title, me.Title, title)
-	emitStaleFieldChange(cs, emitted, id, fieldDescription, lastElem.Description, me.Description, description)
-	emitStaleFieldChange(cs, emitted, id, fieldTechnology, lastElem.Technology, me.Technology, technology)
+	emitStaleFieldChange(cs, emitted, id, fieldTitle, lastElem.Title, me.Title, snap.title)
+	emitStaleFieldChange(cs, emitted, id, fieldDescription, lastElem.Description, me.Description, snap.description)
+	emitStaleFieldChange(cs, emitted, id, fieldTechnology, lastElem.Technology, me.Technology, snap.technology)
 }
 
 // emitStaleFieldChange appends a Modified ElementChange for field if the

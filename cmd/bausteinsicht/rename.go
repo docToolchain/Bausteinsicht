@@ -82,8 +82,12 @@ func migrateRenamedCells(cmd *cobra.Command, modelPath string, changes []model.C
 		if h, err := bsync.ComputeHash(modelPath); err == nil {
 			state.ModelHash = h
 		}
-		if h, err := bsync.ComputeHash(drawioPath); err == nil {
-			state.DrawioHash = h
+		// Rename migrates IDs without syncing pending diagram edits (#874).
+		// Only advance the hash if the input matched the last sync.
+		if doc.SourceHash() == state.DrawioHash {
+			if h, err := bsync.ComputeHash(drawioPath); err == nil {
+				state.DrawioHash = h
+			}
 		}
 		if err := bsync.SaveState(statePath, state); err != nil {
 			warn(err)

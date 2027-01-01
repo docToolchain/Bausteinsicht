@@ -786,3 +786,17 @@ func TestContainerChildParent(t *testing.T) {
 		t.Errorf("child parent: got %q, want %q", got, "ws.backend")
 	}
 }
+
+// A manual edit at the display limit can look like a preview (#874).
+func TestIsTruncatedDescription(t *testing.T) {
+	for _, limit := range []int{maxLabelDescLen, maxSubCellDescLen} {
+		prefix := strings.Repeat("界", limit-1)
+		shown := prefix + "…"
+		if !IsTruncatedDescription(shown, prefix+"ab") {
+			t.Errorf("missed a %d-rune preview", limit)
+		}
+		if IsTruncatedDescription(shown, prefix+"a") || IsTruncatedDescription(shown, shown) {
+			t.Errorf("no truncation expected when the original fits in %d runes", limit)
+		}
+	}
+}

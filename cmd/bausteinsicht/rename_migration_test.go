@@ -27,7 +27,12 @@ func renameDir(t *testing.T) (modelPath, drawioPath, statePath string) {
 	if err := os.WriteFile(drawioPath, []byte(renameDrawio), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	hash, err := bsync.ComputeHash(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	state := &bsync.SyncState{
+		DrawioHash:       hash,
 		Elements:         map[string]bsync.ElementState{"shop": {Title: "Shop"}, "payment": {Title: "Payment"}},
 		Relationships:    []bsync.RelationshipState{{From: "shop", To: "payment"}},
 		RenderedElements: map[string]bool{"shop": true},
@@ -59,7 +64,11 @@ func TestRenameCmd_MigratesTheDrawioFileAndTheSyncState(t *testing.T) {
 	if _, ok := state.Elements["store"]; !ok || state.Relationships[0].From != "store" || !state.RenderedElements["store"] {
 		t.Errorf("sync state not migrated: %+v", state)
 	}
-	if state.ModelHash == "" || state.DrawioHash == "" {
+	wantHash, err := bsync.ComputeHash(drawioPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.ModelHash == "" || state.DrawioHash != wantHash {
 		t.Errorf("the file hashes were not refreshed: %+v", state)
 	}
 }

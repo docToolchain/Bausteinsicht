@@ -286,3 +286,13 @@ func TestStripTags_HandlesGreaterThanInAttributes(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLabel_LiteralEntities(t *testing.T) {
+	const literal = "A&amp;B &lt;tag&gt; <text> & \"quotes\""
+	for _, fields := range [][2]string{{literal, ""}, {"", literal}, {literal, literal}} {
+		_, tech, desc := ParseLabel(GenerateLabel("Title", fields[0], fields[1]))
+		if tech != fields[0] || desc != fields[1] {
+			t.Errorf("got (%q, %q), want %q", tech, desc, fields)
+		}
+	}
+}
