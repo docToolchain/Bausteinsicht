@@ -52,7 +52,7 @@ func (m *Manager) Save(snapshot *Snapshot) error {
 
 	// Write snapshot file
 	snapshotFile := m.snapshotFilePath(snapshot.ID)
-	data, err := json.MarshalIndent(snapshot, "", "  ")
+	data, err := json.MarshalIndent(snapshot, "", "  ") // fails for a time outside the years 0..9999
 	if err != nil {
 		return fmt.Errorf("marshaling snapshot: %w", err)
 	}
@@ -132,11 +132,7 @@ func (m *Manager) Delete(id string) error {
 
 // updateIndex adds or updates a snapshot in the index
 func (m *Manager) updateIndex(snapshot *Snapshot) error {
-	snapPath := m.snapshotPath()
-	if err := os.MkdirAll(snapPath, snapshotDir0755); err != nil {
-		return err
-	}
-
+	// Save has created the snapshot directory before.
 	indexPath := m.indexPath()
 	var index SnapshotIndex
 
@@ -162,6 +158,8 @@ func (m *Manager) updateIndex(snapshot *Snapshot) error {
 	index.UpdatedAt = time.Now().UTC()
 
 	// Write updated index
+	// The index was read from disk: a time that json.Unmarshal accepted and json.Marshal refuses
+	// (an offset of +24:00) must not replace the index with nothing.
 	data, err := json.MarshalIndent(index, "", "  ")
 	if err != nil {
 		return err
